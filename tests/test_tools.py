@@ -15,6 +15,15 @@ from clickup_mcp.server import create_mcp_server
 
 # Every tool this server registers, with its required (non-default) params.
 EXPECTED_REQUIRED: dict[str, set[str]] = {
+    "clickup_list_list_views": {"id"},
+    "clickup_list_list_fields": {"id"},
+    "clickup_list_folder_views": {"id"},
+    "clickup_list_folder_fields": {"id"},
+    "clickup_list_space_tags": {"id"},
+    "clickup_list_space_views": {"id"},
+    "clickup_list_space_fields": {"id"},
+    "clickup_list_team_views": {"id"},
+    "clickup_list_team_fields": {"id"},
     "clickup_get_task": {"task_id"},
     "clickup_search_tasks": set(),
     "clickup_create_task": {"list_id", "name"},
@@ -46,6 +55,15 @@ EXPECTED_REQUIRED: dict[str, set[str]] = {
 }
 
 READ_ONLY_TOOLS = {
+    "clickup_list_list_views",
+    "clickup_list_list_fields",
+    "clickup_list_folder_views",
+    "clickup_list_folder_fields",
+    "clickup_list_space_tags",
+    "clickup_list_space_views",
+    "clickup_list_space_fields",
+    "clickup_list_team_views",
+    "clickup_list_team_fields",
     "clickup_get_task",
     "clickup_search_tasks",
     "clickup_get_task_comments",
@@ -79,7 +97,7 @@ async def test_tools_list_snapshot():
     tools = await mcp.list_tools()
     names = {t.name for t in tools}
     assert names == set(EXPECTED_REQUIRED), f"unexpected tool set: {names}"
-    assert len(tools) == 28
+    assert len(tools) == 37
 
 
 @pytest.mark.asyncio
