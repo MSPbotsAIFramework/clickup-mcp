@@ -15,6 +15,17 @@ from clickup_mcp.server import create_mcp_server
 
 # Every tool this server registers, with its required (non-default) params.
 EXPECTED_REQUIRED: dict[str, set[str]] = {
+    "clickup_count_view_comments": {"id"},
+    "clickup_count_list_comments": {"id"},
+    "clickup_count_comment_replies": {"id"},
+    "clickup_count_task_members": {"id"},
+    "clickup_count_list_members": {"id"},
+    "clickup_count_team_goals": {"id"},
+    "clickup_count_team_task_templates": {"id"},
+    "clickup_count_team_list_templates": {"id"},
+    "clickup_count_team_folder_templates": {"id"},
+    "clickup_count_team_custom_items": {"id"},
+    "clickup_count_view_tasks": {"id"},
     "clickup_list_list_views": {"id"},
     "clickup_list_list_fields": {"id"},
     "clickup_list_folder_views": {"id"},
@@ -55,6 +66,17 @@ EXPECTED_REQUIRED: dict[str, set[str]] = {
 }
 
 READ_ONLY_TOOLS = {
+    "clickup_count_view_comments",
+    "clickup_count_list_comments",
+    "clickup_count_comment_replies",
+    "clickup_count_task_members",
+    "clickup_count_list_members",
+    "clickup_count_team_goals",
+    "clickup_count_team_task_templates",
+    "clickup_count_team_list_templates",
+    "clickup_count_team_folder_templates",
+    "clickup_count_team_custom_items",
+    "clickup_count_view_tasks",
     "clickup_list_list_views",
     "clickup_list_list_fields",
     "clickup_list_folder_views",
@@ -97,7 +119,7 @@ async def test_tools_list_snapshot():
     tools = await mcp.list_tools()
     names = {t.name for t in tools}
     assert names == set(EXPECTED_REQUIRED), f"unexpected tool set: {names}"
-    assert len(tools) == 37
+    assert len(tools) == 48
 
 
 @pytest.mark.asyncio
