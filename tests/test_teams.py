@@ -483,3 +483,68 @@ async def test_paging_does_not_correct_a_stale_workspace():
     out = await _call("clickup_search_tasks", team_id="222", page_offset=2)
     assert out["error"]["code"] == "invalid_argument"
     assert not any(r.request.url.path.endswith("/task") for r in respx.calls)
+
+
+@respx.mock
+async def test_comments_follow_two_part_cursor():
+    rows = [
+        {
+            "id": str(i),
+            "date": str(1700000000000 + i),
+            "resolved": False,
+            "reply_count": "4",
+            "comment_text": "sensitive",
+            "user": {"name": "private"},
+        }
+        for i in range(25, 0, -1)
+    ]
+    route = respx.get(f"{DEFAULT_BASE_URL}/task/a-1/comment").mock(
+        side_effect=[
+            httpx.Response(200, json={"comments": rows}),
+            httpx.Response(200, json={"comments": []}),
+        ]
+    )
+    first = await _call("clickup_get_task_comments", task_id="a-1", summary_only=True)
+    assert first["next"] == {"start": 1700000000001, "start_id": "1"}
+    assert first["comments"][-1] == {
+        "id": "1",
+        "date": "1700000000001",
+        "resolved": False,
+        "reply_count": 4,
+    }
+    assert "sensitive" not in str(first) and "private" not in str(first)
+    second = await _call("clickup_get_task_comments", task_id="a-1", **first["next"])
+    assert second == {"comments": []}
+    assert dict(route.calls.last.request.url.params) == {"start": "1700000000001", "start_id": "1"}
+
+
+@respx.mock
+async def test_custom_comments_exact_team():
+    _teams_route(ONE_TEAM)
+    route = respx.get(f"{DEFAULT_BASE_URL}/task/ABC-111/comment").mock(
+        return_value=httpx.Response(200, json={"comments": []})
+    )
+    args = {"task_id": "ABC-111", "custom_task_ids": True}
+    assert "error" in await _call("clickup_get_task_comments", **args, team_id="222")
+    assert "error" in await _call("clickup_get_task_comments", **args)
+    assert not route.called
+    assert await _call("clickup_get_task_comments", **args, team_id="111") == {"comments": []}
+    assert dict(route.calls.last.request.url.params) == {
+        "team_id": "111",
+        "custom_task_ids": "true",
+    }
+
+
+@respx.mock
+async def test_comments_incomplete_cursor_and_stall():
+    route = respx.get(f"{DEFAULT_BASE_URL}/task/a/comment").mock(
+        return_value=httpx.Response(200, json={"comments": [{"id": "1", "date": "1234"}]})
+    )
+    assert "error" in await _call("clickup_get_task_comments", task_id="a", start=1234)
+    assert not route.called
+    assert "error" in await _call(
+        "clickup_get_task_comments", task_id="a", start=1234, start_id="1"
+    )
+    assert await _call("clickup_get_task_comments", task_id="a", start_id="1") == {
+        "comments": [{"id": "1", "date": "1234"}]
+    }
