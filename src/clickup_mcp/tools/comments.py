@@ -39,7 +39,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
     async def clickup_create_task_comment(
         task_id: Annotated[str, Field(description="The task ID to comment on.")],
         comment_text: Annotated[str, Field(description="The comment text (markdown supported).")],

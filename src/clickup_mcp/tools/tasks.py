@@ -359,7 +359,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
             {"tasks": merged, "searched_workspaces": scope.teams, "truncated": truncated}
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
     async def clickup_create_task(
         list_id: Annotated[str, Field(description="The list ID where the task will be created.")],
         name: Annotated[str, Field(description="Task name/title.")],
@@ -467,7 +467,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(idempotentHint=True))
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=True))
     async def clickup_update_task(
         task_id: Annotated[
             str, Field(description="The task ID, or the custom ID when custom_task_ids is True.")
@@ -600,7 +600,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
             result = {**(result or {}), "custom_fields": field_results}
         return dump_json_capped(result)
 
-    @mcp.tool(annotations=ToolAnnotations(destructiveHint=True))
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True))
     async def clickup_delete_task(
         task_id: Annotated[
             str, Field(description="The task ID, or the custom ID when custom_task_ids is True.")
@@ -653,7 +653,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(idempotentHint=True))
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=True))
     async def clickup_move_task(
         task_id: Annotated[
             str, Field(description="The task ID, or the custom ID when custom_task_ids is True.")
