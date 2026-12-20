@@ -149,7 +149,7 @@ def create_mcp_server(settings: Settings) -> FastMCP:
         return mcp
 
     # Import and register all tool domains
-    from .tools import attachments, metadata, comments, docs, folders, lists, people, rocks, spaces, tasks, workspaces
+    from .tools import checklist_names, attachments, metadata, comments, docs, folders, lists, people, rocks, spaces, tasks, workspaces
 
     workspaces.register(mcp, client_factory)
     metadata.register(mcp, client_factory)
@@ -162,5 +162,6 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     comments.register(mcp, client_factory)
     docs.register(mcp, client_factory)
     attachments.register(mcp, client_factory)
+    checklist_names.register(mcp)
 
     return mcp

@@ -89,6 +89,15 @@ class ClickUpClient:
             "Content-Type": "application/json",
         }
 
+    def rename_session(self) -> httpx.AsyncClient:
+        """Isolate approval-bound traffic from shared cookies, redirects and retries."""
+        if self._base_url != DEFAULT_BASE_URL:
+            raise ValueError("Unsupported origin")
+        return httpx.AsyncClient(
+            base_url=DEFAULT_BASE_URL + "/", headers=self._headers(),
+            timeout=_TIMEOUT, follow_redirects=False, trust_env=False,
+        )
+
     def _clean_params(self, params: dict | None) -> dict:
         if not params:
             return {}
