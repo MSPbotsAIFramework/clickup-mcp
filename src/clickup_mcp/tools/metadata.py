@@ -7,6 +7,7 @@ from mcp.types import ToolAnnotations
 from .._json import dump_json_capped, error_envelope
 from ..api_client import ClickUpError
 from ._common import NO_TOKEN
+from . import explicit
 
 PAIRS = [
     (scope, resource)
@@ -59,6 +60,13 @@ def register(mcp, client_factory, *, check_grant=None):
 
     for item in COUNTS:
         _register_count(mcp, client_factory, check_grant, *item)
+
+    if check_grant is not None:  # shipped switched off: listed and run only for requests that ask for them (explicit.py)
+        explicit.install(
+            mcp,
+            [f"clickup_list_{scope}_{resource}s" for scope, resource in PAIRS]
+            + [f"clickup_count_{item[0]}" for item in COUNTS],
+        )
 
 
 # Counts cover the returned page only. Never return comments, users or task contents.

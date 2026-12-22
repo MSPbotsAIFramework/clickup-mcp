@@ -135,7 +135,9 @@ async def test_generated_tools_appear_when_grant_allows_all():
 
     mcp = create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda name: True)
     names = {t.name for t in await mcp.list_tools()}
-    assert {o["name"] for o in OPS} <= names
+    # only the SERVED classes (plain reads) are registered; write / high_risk / restricted_read stay out
+    assert {o["name"] for o in OPS if o["cls"] == "read"} <= names
+    assert not {o["name"] for o in OPS if o["cls"] != "read"} & names
 
 
 @pytest.mark.asyncio

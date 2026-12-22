@@ -152,7 +152,7 @@ def create_mcp_server(settings: Settings, *, enable_generated=False, consume_gra
     from .tools import checklist_names, attachments, metadata, comments, docs, folders, lists, people, rocks, spaces, tasks, workspaces
 
     workspaces.register(mcp, client_factory)
-    metadata.register(mcp, client_factory)
+    metadata.register(mcp, client_factory, check_grant=check_grant)
     spaces.register(mcp, client_factory)
     folders.register(mcp, client_factory)
     lists.register(mcp, client_factory)

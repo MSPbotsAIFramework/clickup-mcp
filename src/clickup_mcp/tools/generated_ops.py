@@ -3596,7 +3596,7 @@ OPS = [{'name': 'clickup_get_authorized_user',
  {'name': 'clickup_v3_get_skill',
   'method': 'GET',
   'path': '/api/v3/workspaces/{workspace_id}/ai/skills/{skill_id}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Retrieve an AI Skill. Reads one AI Skill or sub-skill: its instructions as Markdown, links to its direct sub-skills, links '
              'to its files, and its version. Walk an AI Skill tree by reading each sub-skill ID. An AI Skill you cannot read answers 404, '
              'the same as an unknown ID.',
@@ -3922,7 +3922,7 @@ OPS = [{'name': 'clickup_get_authorized_user',
  {'name': 'clickup_v3_get_parent_entity_attachments',
   'method': 'GET',
   'path': '/api/v3/workspaces/{workspace_id}/{entity_type}/{entity_id}/attachments',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Retrieve the attachments of an entity. Returns the attachments of the entity {entity_id} of type {entity_type}, such as a '
              'task or a File Custom Field.',
   'params': [{'py': 'workspace_id',
