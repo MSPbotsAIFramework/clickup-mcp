@@ -1,19 +1,6 @@
 """Generated from the vendor OpenAPI spec by t725 gen_tools.py. Do not edit by hand."""
 SPEC_VERSION = 'v2+v3'
-OPS = [{'name': 'clickup_get_access_token',
-  'method': 'POST',
-  'path': '/v2/oauth/token',
-  'cls': 'write',
-  'summary': 'Get Access Token. These are the routes for authing the API and going through the [OAuth flow](doc:authentication).\\ \\ '
-             "Applications utilizing a personal API token don't use this endpoint.\\ \\ ***Note:** OAuth tokens are not supported when "
-             "using the [**Try It** feature](doc:trytheapi) of our Reference docs. You can't try this endpoint from your web browser.*",
-  'params': [],
-  'body': {'kind': 'json',
-           'req': True,
-           'desc': 'JSON object with fields: client_id*, client_secret*, code* (* = required)',
-           'ct': 'application/json'},
-  'oid': 'GetAccessToken'},
- {'name': 'clickup_get_authorized_user',
+OPS = [{'name': 'clickup_get_authorized_user',
   'method': 'GET',
   'path': '/v2/user',
   'cls': 'read',
