@@ -7,7 +7,28 @@ from pydantic import Field
 
 from .._json import dump_json_capped
 from ..api_client import ClickUpClient, ClickUpError
+from ..new_tools import NEW_TOOL
 from ._common import NO_TOKEN
+
+
+def register_new(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True), meta=NEW_TOOL)
+    async def clickup_get_comment_replies(
+        comment_id: Annotated[str, Field(description="The parent comment's id, from clickup_get_task_comments.")],
+    ) -> str:
+        """Get the threaded replies to a ClickUp comment.
+
+        Returns JSON with a `comments` array in the shape of
+        clickup_get_task_comments, without the parent comment.
+        clickup_get_task_comments does not include replies.
+        """
+        client = client_factory()
+        if client is None:
+            return NO_TOKEN
+        try:
+            return dump_json_capped(await client.get(f"/comment/{comment_id}/reply"))
+        except ClickUpError as e:
+            return e.to_envelope()
 
 
 def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:

@@ -7,7 +7,28 @@ from pydantic import Field
 
 from .._json import dump_json_capped
 from ..api_client import ClickUpClient, ClickUpError
+from ..new_tools import NEW_TOOL
 from ._common import NO_TOKEN
+
+
+def register_new(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True), meta=NEW_TOOL)
+    async def clickup_get_space_tags(
+        space_id: Annotated[str, Field(description="The space ID.")],
+    ) -> str:
+        """Get the task tags defined in a ClickUp space.
+
+        Returns JSON with a `tags` array: name, tag_fg and tag_bg
+        (colors). Tags belong to one space; the same name in another
+        space is a different tag.
+        """
+        client = client_factory()
+        if client is None:
+            return NO_TOKEN
+        try:
+            return dump_json_capped(await client.get(f"/space/{space_id}/tag"))
+        except ClickUpError as e:
+            return e.to_envelope()
 
 
 def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:

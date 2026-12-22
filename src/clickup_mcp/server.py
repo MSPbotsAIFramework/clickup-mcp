@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .api_client import ClickUpClient
 from .config import Settings
+from .new_tools import NEW_TOOLS_HEADER, NewToolsFastMCP, new_tools_var
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Per-request token contextvar for HTTP/gateway transport.
@@ -83,10 +84,12 @@ class GatewayTokenMiddleware:
             return
 
         ctx_token = _gateway_token_var.set(token)
+        ctx_new = new_tools_var.set(request.headers.get(NEW_TOOLS_HEADER) == "1")
         try:
             await self.app(scope, receive, send)
         finally:
             _gateway_token_var.reset(ctx_token)
+            new_tools_var.reset(ctx_new)
 
 
 def create_mcp_server(settings: Settings) -> FastMCP:
@@ -95,7 +98,7 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     # forwards requests with Host: clickup-mcp:8080. The MCP SDK's DNS-rebinding
     # protection (a browser-oriented safeguard) rejects that host with 421
     # Misdirected Request, so disable it — the container is never exposed publicly.
-    mcp = FastMCP(
+    mcp = NewToolsFastMCP(
         name="clickup-mcp",
         instructions=(
             "ClickUp is a project/task management platform. Tool categories: "
@@ -161,5 +164,9 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     comments.register(mcp, client_factory)
     docs.register(mcp, client_factory)
     attachments.register(mcp, client_factory)
+
+    # Off by default, marked and listed only on request (new_tools.py). Add new tools here.
+    for domain in (lists, spaces, comments):
+        domain.register_new(mcp, client_factory)
 
     return mcp

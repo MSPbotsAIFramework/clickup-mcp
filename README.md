@@ -175,6 +175,23 @@ uv run clickup-mcp
 | `clickup_create_comment_with_image` | Upload a file and post it inline inside a new task comment, in one call |
 | `clickup_list_rocks_for_org` | List all EOS Rocks (quarterly goals) org-wide in one call, normalized to a fixed status enum |
 
+### New tools (off by default)
+
+| Tool | Description |
+|------|-------------|
+| `clickup_get_list_custom_fields` | Get the custom field definitions of a list |
+| `clickup_get_space_tags` | Get the task tags of a space |
+| `clickup_get_comment_replies` | Get the threaded replies to a comment |
+
+A tool added to this server carries `meta=NEW_TOOL` (`_meta.requiresExplicitGrant: true`), so MSPbots Connector keeps
+it off until an administrator turns it on. Register it in the domain's `register_new`; `tests/test_new_tools.py`
+fails when the mark is missing. `tests/existing_tools.json` is the frozen list of the tools from before: never add
+to it.
+
+Marked tools are listed and answered only for a request with `X-MSPbots-New-Tools: 1`. This header is **not a
+permission**: anyone who can call this server can send it and use these tools, with their own `X-Clickup-Token` or,
+through the gateway, with the organization's stored one. Access is decided in MSPbots Connector, so only read-only tools are added this way for now.
+
 ### Workspace (team) IDs are resolved from the token
 
 No tool requires a workspace/team ID. `GET /team` already tells the server every

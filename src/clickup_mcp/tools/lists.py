@@ -7,7 +7,29 @@ from pydantic import Field
 
 from .._json import dump_json_capped
 from ..api_client import ClickUpClient, ClickUpError
+from ..new_tools import NEW_TOOL
 from ._common import NO_TOKEN
+
+
+def register_new(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True), meta=NEW_TOOL)
+    async def clickup_get_list_custom_fields(
+        list_id: Annotated[str, Field(description="The list ID.")],
+    ) -> str:
+        """Get the custom fields available on a ClickUp list.
+
+        Returns JSON with a `fields` array: id, name, type, required and
+        type_config (for a dropdown or label field, its options with
+        their ids). These are definitions; a task's own values are in
+        clickup_get_task.
+        """
+        client = client_factory()
+        if client is None:
+            return NO_TOKEN
+        try:
+            return dump_json_capped(await client.get(f"/list/{list_id}/field"))
+        except ClickUpError as e:
+            return e.to_envelope()
 
 
 def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:

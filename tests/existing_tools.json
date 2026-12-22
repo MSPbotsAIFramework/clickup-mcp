@@ -1,0 +1,2177 @@
+[
+ {
+  "name": "clickup_get_workspaces",
+  "description": "Get all ClickUp workspaces (teams) accessible with the current token.\n\n        Returns each workspace's id/name/color/avatar. ClickUp's native\n        response also embeds a full member list per team; that is stripped\n        out here to keep the response small. To resolve a person to a\n        user_id, use clickup_list_members instead.\n        ",
+  "inputSchema": {
+   "properties": {},
+   "title": "clickup_get_workspacesArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_workspacesOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_list_members",
+  "description": "List ClickUp workspace members, flattened to id/username/email/team_id/role.\n\n        Use this to resolve a person (by email) to the user_id that\n        clickup_search_tasks/clickup_list_tasks_for_person's `assignees` param\n        expects.\n\n        Returns JSON: { members: [ { user_id, username, email, team_id, role } ] }.\n        `role` is ClickUp's role_key (owner/admin/member/guest). Known gap: no\n        reliable \"deactivated\" field exists — don't assume every member is active.\n        ",
+  "inputSchema": {
+   "properties": {
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID to filter to. Optional — resolved from the API token, and every accessible workspace is included when omitted.",
+     "title": "Team Id"
+    }
+   },
+   "title": "clickup_list_membersArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_list_membersOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_list_spaces",
+  "description": "List all spaces in a ClickUp workspace.",
+  "inputSchema": {
+   "properties": {
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID. Optional — resolved from the API token, and every accessible workspace is listed when omitted.",
+     "title": "Team Id"
+    },
+    "archived": {
+     "default": false,
+     "description": "Include archived spaces.",
+     "title": "Archived",
+     "type": "boolean"
+    }
+   },
+   "title": "clickup_list_spacesArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_list_spacesOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_get_space",
+  "description": "Get a ClickUp space's settings and status workflow.\n\n        Returns the raw space object: id, name, private, statuses[] (the\n        space's custom status workflow, inherited by folders/lists unless\n        they override it), multiple_assignees, and features {} (which\n        ClickUp features — time tracking, tags, due dates, etc. — are on).\n        ",
+  "inputSchema": {
+   "properties": {
+    "space_id": {
+     "description": "The space ID.",
+     "title": "Space Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "space_id"
+   ],
+   "title": "clickup_get_spaceArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_spaceOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_get_space_folders",
+  "description": "List every folder in a ClickUp space.\n\n        Returns JSON with a `folders` array; each entry has id/name/\n        task_count and a nested lists[] summary (id/name/task_count).\n        archived=True includes archived folders too (excluded by default).\n        ",
+  "inputSchema": {
+   "properties": {
+    "space_id": {
+     "description": "The space ID.",
+     "title": "Space Id",
+     "type": "string"
+    },
+    "archived": {
+     "default": false,
+     "description": "Include archived folders.",
+     "title": "Archived",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "space_id"
+   ],
+   "title": "clickup_get_space_foldersArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_space_foldersOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_get_space_lists",
+  "description": "List folderless lists in a ClickUp space (lists not inside any folder).\n\n        Returns JSON with a `lists` array; each entry has id/name/content/\n        status/task_count. Lists that live inside a folder are not\n        included here — use clickup_get_folder_lists for those.\n        ",
+  "inputSchema": {
+   "properties": {
+    "space_id": {
+     "description": "The space ID.",
+     "title": "Space Id",
+     "type": "string"
+    },
+    "archived": {
+     "default": false,
+     "description": "Include archived lists.",
+     "title": "Archived",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "space_id"
+   ],
+   "title": "clickup_get_space_listsArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_space_listsOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_get_folder",
+  "description": "Get a ClickUp folder's metadata and the lists inside it.\n\n        Returns the raw folder object: id, name, orderindex, hidden,\n        space {id, name}, task_count (total across all its lists), and a\n        lists[] array (each with id/name/task_count). Use\n        clickup_get_folder_lists instead if you only need the lists.\n        ",
+  "inputSchema": {
+   "properties": {
+    "folder_id": {
+     "description": "The folder ID.",
+     "title": "Folder Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "folder_id"
+   ],
+   "title": "clickup_get_folderArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_folderOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_get_folder_lists",
+  "description": "List every list inside a ClickUp folder.\n\n        Returns JSON with a `lists` array; each entry has id/name/content,\n        status/priority/assignee defaults, task_count, and its statuses[]\n        workflow. archived=True includes archived lists too (excluded by\n        default).\n        ",
+  "inputSchema": {
+   "properties": {
+    "folder_id": {
+     "description": "The folder ID.",
+     "title": "Folder Id",
+     "type": "string"
+    },
+    "archived": {
+     "default": false,
+     "description": "Include archived lists.",
+     "title": "Archived",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "folder_id"
+   ],
+   "title": "clickup_get_folder_listsArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_folder_listsOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_create_folder",
+  "description": "Create a new folder in a ClickUp space.\n\n        Returns the created folder object (id, name, orderindex, space,\n        an empty lists[]). Folders have no assignee/watcher of their own,\n        so this does not send any ClickUp notification.\n        ",
+  "inputSchema": {
+   "properties": {
+    "space_id": {
+     "description": "The space ID where the folder will be created.",
+     "title": "Space Id",
+     "type": "string"
+    },
+    "name": {
+     "description": "Name for the new folder.",
+     "title": "Name",
+     "type": "string"
+    }
+   },
+   "required": [
+    "space_id",
+    "name"
+   ],
+   "title": "clickup_create_folderArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_create_folderOutput",
+   "type": "object"
+  }
+ },
+ {
+  "name": "clickup_update_folder",
+  "description": "Rename a ClickUp folder (the only field this endpoint updates).\n\n        Returns the updated folder object (id, name, orderindex, space,\n        lists[]). The lists and tasks inside the folder are unaffected —\n        only the folder's own name changes.\n        ",
+  "inputSchema": {
+   "properties": {
+    "folder_id": {
+     "description": "The folder ID to update.",
+     "title": "Folder Id",
+     "type": "string"
+    },
+    "name": {
+     "description": "New name for the folder.",
+     "title": "Name",
+     "type": "string"
+    }
+   },
+   "required": [
+    "folder_id",
+    "name"
+   ],
+   "title": "clickup_update_folderArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_update_folderOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "idempotentHint": true
+  }
+ },
+ {
+  "name": "clickup_delete_folder",
+  "description": "Delete a ClickUp folder — permanently removes it and its contents.\n\n        Only pass confirm=true on an explicit, unambiguous delete/remove\n        instruction naming the folder. Vague retirement language (\"we don't\n        need X anymore\", \"X is outdated\") is NOT sufficient — confirm the\n        folder and intent with the user first.\n\n        Destructive. Requires confirm=true.\n        ",
+  "inputSchema": {
+   "properties": {
+    "folder_id": {
+     "description": "The folder ID to delete.",
+     "title": "Folder Id",
+     "type": "string"
+    },
+    "confirm": {
+     "default": false,
+     "description": "Required — must be set to true to proceed.",
+     "title": "Confirm",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "folder_id"
+   ],
+   "title": "clickup_delete_folderArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_delete_folderOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "destructiveHint": true
+  }
+ },
+ {
+  "name": "clickup_get_list",
+  "description": "Get a ClickUp list's metadata, defaults, and status workflow.\n\n        Returns the raw list object: id, name, content, status (current\n        list status), priority, assignee, due_date, folder {id, name},\n        space {id, name}, task_count, and the statuses[] array tasks in\n        this list can use.\n        ",
+  "inputSchema": {
+   "properties": {
+    "list_id": {
+     "description": "The list ID.",
+     "title": "List Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "list_id"
+   ],
+   "title": "clickup_get_listArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_listOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_create_list_in_folder",
+  "description": "Create a new list inside a ClickUp folder.\n\n        Returns the created list object (id, name, content, folder, space,\n        task_count=0, statuses[]). status/priority/assignee/due_date only\n        set defaults applied to tasks created in this list afterward.\n        ",
+  "inputSchema": {
+   "properties": {
+    "folder_id": {
+     "description": "The folder ID where the list will be created.",
+     "title": "Folder Id",
+     "type": "string"
+    },
+    "name": {
+     "description": "Name for the new list.",
+     "title": "Name",
+     "type": "string"
+    },
+    "content": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Description/content for the list.",
+     "title": "Content"
+    },
+    "due_date": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Due date as Unix timestamp in milliseconds.",
+     "title": "Due Date"
+    },
+    "priority": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Priority level (1=urgent, 2=high, 3=normal, 4=low).",
+     "title": "Priority"
+    },
+    "assignee": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "User ID to assign as default assignee.",
+     "title": "Assignee"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Default status for tasks in this list.",
+     "title": "Status"
+    }
+   },
+   "required": [
+    "folder_id",
+    "name"
+   ],
+   "title": "clickup_create_list_in_folderArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_create_list_in_folderOutput",
+   "type": "object"
+  }
+ },
+ {
+  "name": "clickup_create_folderless_list",
+  "description": "Create a new list directly in a ClickUp space, with no parent folder.\n\n        Returns the created list object (id, name, content, space,\n        task_count=0, statuses[]). Same optional defaults as\n        clickup_create_list_in_folder: they only apply to tasks created\n        in this list afterward.\n        ",
+  "inputSchema": {
+   "properties": {
+    "space_id": {
+     "description": "The space ID where the list will be created.",
+     "title": "Space Id",
+     "type": "string"
+    },
+    "name": {
+     "description": "Name for the new list.",
+     "title": "Name",
+     "type": "string"
+    },
+    "content": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Description/content for the list.",
+     "title": "Content"
+    },
+    "due_date": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Due date as Unix timestamp in milliseconds.",
+     "title": "Due Date"
+    },
+    "priority": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Priority level (1=urgent, 2=high, 3=normal, 4=low).",
+     "title": "Priority"
+    },
+    "assignee": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "User ID to assign as default assignee.",
+     "title": "Assignee"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Default status for tasks in this list.",
+     "title": "Status"
+    }
+   },
+   "required": [
+    "space_id",
+    "name"
+   ],
+   "title": "clickup_create_folderless_listArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_create_folderless_listOutput",
+   "type": "object"
+  }
+ },
+ {
+  "name": "clickup_update_list",
+  "description": "Update a ClickUp list's name, content, defaults, or default status.\n\n        Returns the updated list object. This is a partial update — only\n        fields you pass are changed. unset_status/priority/due_date/assignee\n        only affect the list's own defaults for future tasks; they do not\n        retroactively change any task already in the list.\n        ",
+  "inputSchema": {
+   "properties": {
+    "list_id": {
+     "description": "The list ID to update.",
+     "title": "List Id",
+     "type": "string"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New name for the list.",
+     "title": "Name"
+    },
+    "content": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New description/content.",
+     "title": "Content"
+    },
+    "due_date": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New due date as Unix timestamp in milliseconds.",
+     "title": "Due Date"
+    },
+    "priority": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Priority level (1=urgent, 2=high, 3=normal, 4=low).",
+     "title": "Priority"
+    },
+    "assignee": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "'none' to unassign, or user ID to set assignee.",
+     "title": "Assignee"
+    },
+    "unset_status": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Set True to clear the list's default status. This does not change the status of tasks already in the list.",
+     "title": "Unset Status"
+    }
+   },
+   "required": [
+    "list_id"
+   ],
+   "title": "clickup_update_listArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_update_listOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "idempotentHint": true
+  }
+ },
+ {
+  "name": "clickup_get_task",
+  "description": "Get a single ClickUp task by ID (or by custom ID with custom_task_ids=True).\n\n        Returns the raw task object: id, name, description, status\n        {status, type}, priority, assignees[], due_date/start_date (Unix\n        ms), list/folder/space, url, and subtasks[] when\n        include_subtasks=True. description comes back in ClickUp's own\n        format unless include_markdown_description=True.\n        ",
+  "inputSchema": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID, or the custom ID when custom_task_ids is True.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "custom_task_ids": {
+     "default": false,
+     "description": "Set True to look up the task by its custom ID (e.g. \"ABC-123\").",
+     "title": "Custom Task Ids",
+     "type": "boolean"
+    },
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID. Optional — resolved from the API token. Only pass it if the user named a specific workspace.",
+     "title": "Team Id"
+    },
+    "include_subtasks": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Include subtasks in the response.",
+     "title": "Include Subtasks"
+    },
+    "include_markdown_description": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Return the task description in Markdown.",
+     "title": "Include Markdown Description"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "title": "clickup_get_taskArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_taskOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_search_tasks",
+  "description": "Search tasks across ClickUp workspaces with filters.\n\n        Omit team_id to search every accessible workspace. Prefer\n        clickup_list_tasks_for_person for a plain person lookup; use this\n        for space/list/tag/date-range filters it lacks.\n\n        Returns { tasks: [...], truncated: bool } plus team_id or\n        searched_workspaces. Each task: id/name/status/priority/due_date/\n        list_name/space_name/team_id.\n        ",
+  "inputSchema": {
+   "properties": {
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID to search in. Optional — resolved from the API token, and every accessible workspace is searched when omitted.",
+     "title": "Team Id"
+    },
+    "page": {
+     "default": 0,
+     "description": "Page number for pagination, 0-indexed (0 = first page). Applies only when the search targets a single workspace; paging is handled internally otherwise.",
+     "title": "Page",
+     "type": "integer"
+    },
+    "limit": {
+     "default": 50,
+     "description": "Max tasks to return (1-200).",
+     "title": "Limit",
+     "type": "integer"
+    },
+    "order_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Field to sort by (id, created, updated, due_date); pair with reverse.",
+     "title": "Order By"
+    },
+    "reverse": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Reverse the order_by sort direction (descending).",
+     "title": "Reverse"
+    },
+    "subtasks": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Include subtasks among the top-level results.",
+     "title": "Subtasks"
+    },
+    "space_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter to these space IDs (OR'd together; ANDed with other filters). If you only have a space name, resolve it first via clickup_list_spaces.",
+     "title": "Space Ids"
+    },
+    "project_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter to these folder IDs (ClickUp calls folders 'projects' here).",
+     "title": "Project Ids"
+    },
+    "list_ids": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter to these list IDs. If you only have a list name, resolve it first via clickup_get_space_lists or clickup_get_folder_lists.",
+     "title": "List Ids"
+    },
+    "statuses": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter to these status names (e.g. 'in progress').",
+     "title": "Statuses"
+    },
+    "include_closed": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Include tasks in a closed/done status.",
+     "title": "Include Closed"
+    },
+    "assignees": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter to tasks assigned to these ClickUp numeric user IDs — not names or emails. Resolve via clickup_list_members first.",
+     "title": "Assignees"
+    },
+    "tags": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Filter to tasks carrying these tag names.",
+     "title": "Tags"
+    },
+    "due_date_gt": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Due date greater than (Unix ms timestamp).",
+     "title": "Due Date Gt"
+    },
+    "due_date_lt": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Due date less than (Unix ms timestamp).",
+     "title": "Due Date Lt"
+    },
+    "date_created_gt": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Creation date greater than (Unix ms timestamp).",
+     "title": "Date Created Gt"
+    },
+    "date_created_lt": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Creation date less than (Unix ms timestamp).",
+     "title": "Date Created Lt"
+    },
+    "date_updated_gt": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Update date greater than (Unix ms timestamp).",
+     "title": "Date Updated Gt"
+    },
+    "date_updated_lt": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Update date less than (Unix ms timestamp).",
+     "title": "Date Updated Lt"
+    }
+   },
+   "title": "clickup_search_tasksArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_search_tasksOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_create_task",
+  "description": "Create a new task in a ClickUp list.\n\n        Returns the created task object (id, name, url, status,\n        assignees[], list/folder/space, due_date/start_date). Setting\n        `parent` creates this as a subtask of that task instead of a\n        top-level task in the list.\n        ",
+  "inputSchema": {
+   "$defs": {
+    "CustomFieldValue": {
+     "properties": {
+      "id": {
+       "description": "ID of the custom field.",
+       "title": "Id",
+       "type": "string"
+      },
+      "value": {
+       "description": "Value for the custom field, always passed as a string — the format depends on the field type: text/url/email/phone/dropdown (option UUID): the value directly. number/money/rating: the number as a string (e.g. \"42\"). checkbox/button: \"true\" or \"false\". labels: JSON array of UUIDs (e.g. '[\"uuid1\",\"uuid2\"]'). relationships/people/files (e.g. the \"0.1 Requester\" users field): JSON with add/rem arrays (e.g. '{\"add\":[\"id1\"],\"rem\":[\"id2\"]}'). progress: JSON with a current value (e.g. '{\"current\":50}'). date: NOT auto-converted from a YYYY-MM-DD string — pass the epoch-milliseconds timestamp as a numeric string (e.g. \"1735689600000\").",
+       "title": "Value",
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "value"
+     ],
+     "title": "CustomFieldValue",
+     "type": "object"
+    }
+   },
+   "properties": {
+    "list_id": {
+     "description": "The list ID where the task will be created.",
+     "title": "List Id",
+     "type": "string"
+    },
+    "name": {
+     "description": "Task name/title.",
+     "title": "Name",
+     "type": "string"
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Task description (markdown supported).",
+     "title": "Description"
+    },
+    "assignees": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "List of user IDs to assign.",
+     "title": "Assignees"
+    },
+    "tags": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "List of tag names.",
+     "title": "Tags"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Task status (must match a status in the list).",
+     "title": "Status"
+    },
+    "priority": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Priority (1=urgent, 2=high, 3=normal, 4=low).",
+     "title": "Priority"
+    },
+    "due_date": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Due date as Unix timestamp in milliseconds.",
+     "title": "Due Date"
+    },
+    "due_date_time": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True if due date includes time component.",
+     "title": "Due Date Time"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Start date as Unix timestamp in milliseconds.",
+     "title": "Start Date"
+    },
+    "start_date_time": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True if start date includes time component.",
+     "title": "Start Date Time"
+    },
+    "notify_all": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Notify all assignees of the new task; omit to use ClickUp's own default.",
+     "title": "Notify All"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Parent task ID (to create a subtask) — must be ClickUp's raw task ID, not a custom ID like 'DEV-1234' (this tool has no custom_task_ids toggle). For a 'subtask of <custom-id>' request, first call clickup_get_task(task_id=<custom-id>, custom_task_ids=True) to get its raw id and list_id (subtasks are created in the parent's own list_id).",
+     "title": "Parent"
+    },
+    "time_estimate": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Time estimate in milliseconds.",
+     "title": "Time Estimate"
+    },
+    "custom_fields": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/CustomFieldValue"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Custom field values to set at creation time, e.g. the \"0.1 Requester\" field: [{\"id\": \"024ba696-b139-459b-838f-525c73c5e965\", \"value\": '{\"add\":[\"<user id>\"]}'}]. See CustomFieldValue for the value-encoding rules per field type.",
+     "title": "Custom Fields"
+    }
+   },
+   "required": [
+    "list_id",
+    "name"
+   ],
+   "title": "clickup_create_taskArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_create_taskOutput",
+   "type": "object"
+  }
+ },
+ {
+  "name": "clickup_update_task",
+  "description": "Update fields on an existing ClickUp task (partial update).\n\n        Only the fields you pass are changed. Returns the updated task\n        object, plus a custom_fields[] array (one {id, status} entry per\n        field) when custom_fields was given. assignees_add/assignees_rem\n        add or remove individual assignees without resending the full\n        list. No notify_all param — ClickUp uses its own default.\n        ",
+  "inputSchema": {
+   "$defs": {
+    "CustomFieldValue": {
+     "properties": {
+      "id": {
+       "description": "ID of the custom field.",
+       "title": "Id",
+       "type": "string"
+      },
+      "value": {
+       "description": "Value for the custom field, always passed as a string — the format depends on the field type: text/url/email/phone/dropdown (option UUID): the value directly. number/money/rating: the number as a string (e.g. \"42\"). checkbox/button: \"true\" or \"false\". labels: JSON array of UUIDs (e.g. '[\"uuid1\",\"uuid2\"]'). relationships/people/files (e.g. the \"0.1 Requester\" users field): JSON with add/rem arrays (e.g. '{\"add\":[\"id1\"],\"rem\":[\"id2\"]}'). progress: JSON with a current value (e.g. '{\"current\":50}'). date: NOT auto-converted from a YYYY-MM-DD string — pass the epoch-milliseconds timestamp as a numeric string (e.g. \"1735689600000\").",
+       "title": "Value",
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "value"
+     ],
+     "title": "CustomFieldValue",
+     "type": "object"
+    }
+   },
+   "properties": {
+    "task_id": {
+     "description": "The task ID, or the custom ID when custom_task_ids is True.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "custom_task_ids": {
+     "default": false,
+     "description": "Set True to look up the task by its custom ID (e.g. \"ABC-123\").",
+     "title": "Custom Task Ids",
+     "type": "boolean"
+    },
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID. Optional — resolved from the API token when that token reaches exactly one workspace. Required if custom_task_ids is True and the token can see more than one workspace.",
+     "title": "Team Id"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New task name.",
+     "title": "Name"
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New description (markdown supported).",
+     "title": "Description"
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New status (must match a status in the list).",
+     "title": "Status"
+    },
+    "priority": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New priority (1=urgent, 2=high, 3=normal, 4=low, null=none).",
+     "title": "Priority"
+    },
+    "due_date": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New due date as Unix timestamp in milliseconds.",
+     "title": "Due Date"
+    },
+    "due_date_time": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True if due date includes time component.",
+     "title": "Due Date Time"
+    },
+    "start_date": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New start date as Unix timestamp in milliseconds.",
+     "title": "Start Date"
+    },
+    "start_date_time": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "True if start date includes time component.",
+     "title": "Start Date Time"
+    },
+    "assignees_add": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "List of user IDs to add as assignees.",
+     "title": "Assignees Add"
+    },
+    "assignees_rem": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "List of user IDs to remove from assignees.",
+     "title": "Assignees Rem"
+    },
+    "archived": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Archive (True) or unarchive (False) the task.",
+     "title": "Archived"
+    },
+    "time_estimate": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "New time estimate in milliseconds.",
+     "title": "Time Estimate"
+    },
+    "custom_fields": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/CustomFieldValue"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Custom field values to set, e.g. the \"0.1 Requester\" field: [{\"id\": \"024ba696-b139-459b-838f-525c73c5e965\", \"value\": '{\"add\":[\"<user id>\"]}'}]. Each field is set via its own upstream call, separate from the other fields in this same call — one bad field id does not block the others; check the response's custom_fields[].status. See CustomFieldValue for the value-encoding rules per field type.",
+     "title": "Custom Fields"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "title": "clickup_update_taskArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_update_taskOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "idempotentHint": true
+  }
+ },
+ {
+  "name": "clickup_delete_task",
+  "description": "Delete a ClickUp task.\n\n        Destructive. Requires confirm=true.\n        ",
+  "inputSchema": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID, or the custom ID when custom_task_ids is True.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "confirm": {
+     "default": false,
+     "description": "Required — must be set to true to proceed.",
+     "title": "Confirm",
+     "type": "boolean"
+    },
+    "custom_task_ids": {
+     "default": false,
+     "description": "Set True to look up the task by its custom ID (e.g. \"ABC-123\").",
+     "title": "Custom Task Ids",
+     "type": "boolean"
+    },
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID. Optional — resolved from the API token when that token reaches exactly one workspace. Required if custom_task_ids is True and the token can see more than one workspace.",
+     "title": "Team Id"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "title": "clickup_delete_taskArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_delete_taskOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "destructiveHint": true
+  }
+ },
+ {
+  "name": "clickup_move_task",
+  "description": "Move a ClickUp task into a different list.\n\n        Returns the updated task object with its new list/folder/space.\n        The task keeps its name, assignees, and comment history; if the\n        destination list has no status matching the task's current one,\n        ClickUp resets the task's status to the destination list's default.\n        ",
+  "inputSchema": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID, or the custom ID when custom_task_ids is True.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "list_id": {
+     "description": "The destination list ID.",
+     "title": "List Id",
+     "type": "string"
+    },
+    "custom_task_ids": {
+     "default": false,
+     "description": "Set True to look up the task by its custom ID (e.g. \"ABC-123\").",
+     "title": "Custom Task Ids",
+     "type": "boolean"
+    },
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID. Optional — resolved from the API token when that token reaches exactly one workspace. Required if custom_task_ids is True and the token can see more than one workspace.",
+     "title": "Team Id"
+    }
+   },
+   "required": [
+    "task_id",
+    "list_id"
+   ],
+   "title": "clickup_move_taskArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_move_taskOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "idempotentHint": true
+  }
+ },
+ {
+  "name": "clickup_list_tasks_for_person",
+  "description": "List a person's tasks across every ClickUp workspace visible to this\n        token, wrapping clickup_search_tasks for \"what's on this person's plate\".\n\n        Returns JSON: { tasks: [...], truncated: bool, resolved_user_id }. Each task has\n        id/name/status/status_type/priority/due_date/date_closed/url/list_name/space_name/team_id.\n        `truncated: true` means limit hit or a workspace ran past the safety cap.\n        ",
+  "inputSchema": {
+   "properties": {
+    "email": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The person's ClickUp email. Provide this OR user_id (at least one required). Matched case-insensitively against each workspace's member list.",
+     "title": "Email"
+    },
+    "user_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The person's ClickUp user ID, if already known. Skips the email lookup.",
+     "title": "User Id"
+    },
+    "include_closed": {
+     "default": false,
+     "description": "Include completed/closed tasks. Only open/incomplete tasks otherwise.",
+     "title": "Include Closed",
+     "type": "boolean"
+    },
+    "updated_since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ISO-8601 UTC timestamp (e.g. \"2026-08-01T00:00:00Z\"). Only tasks updated at or after this time are returned — use for incremental pulls.",
+     "title": "Updated Since"
+    },
+    "limit": {
+     "default": 200,
+     "description": "Max tasks to return across all workspaces combined (1-200).",
+     "title": "Limit",
+     "type": "integer"
+    }
+   },
+   "title": "clickup_list_tasks_for_personArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_list_tasks_for_personOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_list_rocks_for_org",
+  "description": "List EOS Rocks (quarterly goals), org-wide by default, one call.\n\n        Rocks are ClickUp tasks in a list named \"Rocks\", discovered dynamically.\n        Pass owner_email or owner_user_id to scope to one person.\n\n        Returns JSON: { rocks: [...], truncated: bool }. Each rock carries id,\n        title, measurable, quarter, owner_*, progress_percent, status (with\n        ClickUp's raw label in status_raw), rock_type, department, due_date,\n        url and weekly_status.\n        ",
+  "inputSchema": {
+   "properties": {
+    "quarter": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Target quarter as \"YYYY-Qn\", e.g. \"2026-Q3\". Defaults to the current UTC quarter if omitted.",
+     "title": "Quarter"
+    },
+    "include_completed": {
+     "default": true,
+     "description": "Include rocks already marked Completed. Default True — quarterly reviews usually want to see what finished, not just what's outstanding.",
+     "title": "Include Completed",
+     "type": "boolean"
+    },
+    "owner_email": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional — restrict results to rocks owned by this person's email (matched case-insensitively against the rock's first assignee). Omit for the default org-wide behavior (every rock, from every owner). Filtering happens after the org-wide fetch, so this saves response size for a single-person view but not upstream API calls.",
+     "title": "Owner Email"
+    },
+    "owner_user_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional — restrict results to rocks owned by this ClickUp user_id (see clickup_list_members). Alternative to owner_email; if both are given, a rock must match either one.",
+     "title": "Owner User Id"
+    }
+   },
+   "title": "clickup_list_rocks_for_orgArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_list_rocks_for_orgOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_get_task_comments",
+  "description": "Get the comments on a ClickUp task.\n\n        Returns JSON with a `comments` array; each entry has id,\n        comment_text, comment (rich structure), user {id, username},\n        date (Unix ms string), and resolved. There is no total-count\n        field — pass the oldest comment's id as start_id to page further\n        back in history.\n        ",
+  "inputSchema": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "start_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "An earlier comment's id; paginates further back in history from there.",
+     "title": "Start Id"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "title": "clickup_get_task_commentsArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_task_commentsOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_create_task_comment",
+  "description": "Post a new comment on a ClickUp task. Creates only — cannot edit\n        or delete an existing comment; say so rather than posting a new\n        one as a workaround for an edit/delete request.\n\n        Returns the created comment object (id, comment, comment_text,\n        date, user). notify_all defaults to False; `assignee` also\n        assigns the task as part of this same call.\n        ",
+  "inputSchema": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID to comment on.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "comment_text": {
+     "description": "The comment text (markdown supported).",
+     "title": "Comment Text",
+     "type": "string"
+    },
+    "notify_all": {
+     "default": false,
+     "description": "Notify all task assignees of the new comment (default: no notification).",
+     "title": "Notify All",
+     "type": "boolean"
+    },
+    "assignee": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "User ID to assign the task to when posting this comment.",
+     "title": "Assignee"
+    }
+   },
+   "required": [
+    "task_id",
+    "comment_text"
+   ],
+   "title": "clickup_create_task_commentArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_create_task_commentOutput",
+   "type": "object"
+  }
+ },
+ {
+  "name": "clickup_get_doc_page",
+  "description": "Get one page's content from a ClickUp Doc. Requires doc_id and\n        page_id already known — no name/search-based resolution exists\n        here, so ask for the ID or a ClickUp link if the user only names\n        the doc (e.g. \"the design doc\").\n\n        Returns the raw page object: id, name, content (rendered in the\n        requested content_format), doc_id, parent_page_id, and\n        date_updated. Use content_format=\"text/plain\" to strip Markdown.\n        ",
+  "inputSchema": {
+   "properties": {
+    "doc_id": {
+     "description": "The Doc ID.",
+     "title": "Doc Id",
+     "type": "string"
+    },
+    "page_id": {
+     "description": "The Page ID.",
+     "title": "Page Id",
+     "type": "string"
+    },
+    "workspace_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace (team) ID. Optional — resolved from the API token. Only pass it if the user named a specific workspace.",
+     "title": "Workspace Id"
+    },
+    "content_format": {
+     "default": "text/md",
+     "description": "Page content format: \"text/md\" (default) or \"text/plain\".",
+     "title": "Content Format",
+     "type": "string"
+    }
+   },
+   "required": [
+    "doc_id",
+    "page_id"
+   ],
+   "title": "clickup_get_doc_pageArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_get_doc_pageOutput",
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "clickup_attach_task_file",
+  "description": "Upload a file (e.g. an image) as an attachment on a ClickUp task.\n\n        Note: this uploads the file's raw bytes directly — ClickUp's API does\n        not accept a remote URL for this endpoint.\n        ",
+  "inputSchema": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID, or the custom ID when custom_task_ids is True.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "file_content_base64": {
+     "description": "Required. The file's raw bytes, base64-encoded.",
+     "title": "File Content Base64",
+     "type": "string"
+    },
+    "filename": {
+     "description": "Required. The file name to send with the upload (e.g. \"screenshot.png\").",
+     "title": "Filename",
+     "type": "string"
+    },
+    "custom_task_ids": {
+     "default": false,
+     "description": "Set True to look up the task by its custom ID (e.g. \"ABC-123\").",
+     "title": "Custom Task Ids",
+     "type": "boolean"
+    },
+    "team_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Workspace/team ID. Optional — resolved from the API token when that token reaches exactly one workspace.",
+     "title": "Team Id"
+    }
+   },
+   "required": [
+    "task_id",
+    "file_content_base64",
+    "filename"
+   ],
+   "title": "clickup_attach_task_fileArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_attach_task_fileOutput",
+   "type": "object"
+  }
+ },
+ {
+  "name": "clickup_create_comment_with_image",
+  "description": "Upload an image (or any file) and post it inline inside a new\n        task comment, in one call.\n\n        ClickUp's comment API has no attachment field of its own — this tool\n        uploads the file to the task first, then creates a comment whose text\n        embeds the uploaded file's URL using Markdown image syntax\n        (`![filename](url)`), which ClickUp's comment renderer displays as\n        an inline image rather than a plain link.\n        ",
+  "inputSchema": {
+   "properties": {
+    "task_id": {
+     "description": "The task ID to attach the file to and comment on.",
+     "title": "Task Id",
+     "type": "string"
+    },
+    "file_content_base64": {
+     "description": "Required. The file's raw bytes, base64-encoded.",
+     "title": "File Content Base64",
+     "type": "string"
+    },
+    "filename": {
+     "description": "Required. The file name (e.g. \"screenshot.png\").",
+     "title": "Filename",
+     "type": "string"
+    },
+    "comment_text": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Optional. Extra text to show above the image in the comment.",
+     "title": "Comment Text"
+    },
+    "notify_all": {
+     "default": false,
+     "description": "Notify all task assignees.",
+     "title": "Notify All",
+     "type": "boolean"
+    },
+    "assignee": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "User ID to assign the task to when posting this comment.",
+     "title": "Assignee"
+    }
+   },
+   "required": [
+    "task_id",
+    "file_content_base64",
+    "filename"
+   ],
+   "title": "clickup_create_comment_with_imageArguments",
+   "type": "object"
+  },
+  "outputSchema": {
+   "properties": {
+    "result": {
+     "title": "Result",
+     "type": "string"
+    }
+   },
+   "required": [
+    "result"
+   ],
+   "title": "clickup_create_comment_with_imageOutput",
+   "type": "object"
+  }
+ }
+]
