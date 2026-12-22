@@ -124,7 +124,18 @@ async def test_tools_list_snapshot():
 
     generated = {o["name"] for o in OPS}
     assert names - generated == set(EXPECTED_REQUIRED), f"unexpected tool set: {names - generated}"
-    assert len(tools) == 50 + sum(1 for o in OPS if o["cls"] == "read")
+    # generated tools are default-off: none appear without a grant gate
+    assert not (names & generated)
+    assert len(tools) == 50
+
+
+@pytest.mark.asyncio
+async def test_generated_tools_appear_when_grant_allows_all():
+    from clickup_mcp.tools.generated_ops import OPS
+
+    mcp = create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda name: True)
+    names = {t.name for t in await mcp.list_tools()}
+    assert {o["name"] for o in OPS} <= names
 
 
 @pytest.mark.asyncio
