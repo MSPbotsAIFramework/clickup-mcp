@@ -120,8 +120,11 @@ async def test_tools_list_snapshot():
     mcp = create_mcp_server(Settings(mcp_transport="http"))
     tools = await mcp.list_tools()
     names = {t.name for t in tools}
-    assert names == set(EXPECTED_REQUIRED), f"unexpected tool set: {names}"
-    assert len(tools) == 50
+    from clickup_mcp.tools.generated_ops import OPS
+
+    generated = {o["name"] for o in OPS}
+    assert names - generated == set(EXPECTED_REQUIRED), f"unexpected tool set: {names - generated}"
+    assert len(tools) == 50 + len(generated - set(EXPECTED_REQUIRED))
 
 
 @pytest.mark.asyncio

@@ -89,7 +89,7 @@ class GatewayTokenMiddleware:
             _gateway_token_var.reset(ctx_token)
 
 
-def create_mcp_server(settings: Settings, *, enable_generated=False, consume_grant=None) -> FastMCP:
+def create_mcp_server(settings: Settings, *, enable_generated=False, consume_grant=None, check_grant=None) -> FastMCP:
     """Build the FastMCP server instance and register all tools."""
     # The container runs on an internal docker network behind mcp-gateway, which
     # forwards requests with Host: clickup-mcp:8080. The MCP SDK's DNS-rebinding
@@ -163,6 +163,10 @@ def create_mcp_server(settings: Settings, *, enable_generated=False, consume_gra
     docs.register(mcp, client_factory)
     attachments.register(mcp, client_factory)
     checklist_names.register(mcp)
+
+    from .tools import generated as spec_tools
+
+    spec_tools.register(mcp, client_factory, check_grant=check_grant)
 
     if enable_generated:
         from .generated_runtime import register

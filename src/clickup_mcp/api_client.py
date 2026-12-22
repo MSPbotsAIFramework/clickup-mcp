@@ -145,12 +145,12 @@ class ClickUpClient:
                 )
             except httpx.RequestError as e:
                 last_exc = e
-                if attempt < _MAX_RETRIES:
+                if attempt < retries:
                     await asyncio.sleep(min(2**attempt, _MAX_BACKOFF_SECONDS))
                     continue
                 raise ClickUpError(0, f"{e or type(e).__name__} (url={url})") from e
 
-            if resp.status_code in _RETRYABLE_STATUS and attempt < _MAX_RETRIES:
+            if resp.status_code in _RETRYABLE_STATUS and attempt < retries:
                 await asyncio.sleep(self._retry_delay(resp, attempt))
                 continue
 
@@ -167,23 +167,24 @@ class ClickUpClient:
         url: str,
         params: dict | None = None,
         json_body: Any = None,
+        retries: int = _MAX_RETRIES,
     ) -> Any:
         client = _get_http_client()
         headers = self._headers()
         params = self._clean_params(params)
 
         last_exc: Exception | None = None
-        for attempt in range(_MAX_RETRIES + 1):
+        for attempt in range(retries + 1):
             try:
                 resp = await client.request(method, url, headers=headers, params=params, json=json_body)
             except httpx.RequestError as e:
                 last_exc = e
-                if attempt < _MAX_RETRIES:
+                if attempt < retries:
                     await asyncio.sleep(min(2**attempt, _MAX_BACKOFF_SECONDS))
                     continue
                 raise ClickUpError(0, f"{e or type(e).__name__} (url={url})") from e
 
-            if resp.status_code in _RETRYABLE_STATUS and attempt < _MAX_RETRIES:
+            if resp.status_code in _RETRYABLE_STATUS and attempt < retries:
                 await asyncio.sleep(self._retry_delay(resp, attempt))
                 continue
 
@@ -195,6 +196,28 @@ class ClickUpClient:
         if last_exc:
             raise ClickUpError(0, f"{last_exc}") from last_exc
         raise ClickUpError(0, "request failed with no response")
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        json_body: Any = None,
+        form_body: dict | None = None,
+        content: str | None = None,
+        content_type: str | None = None,
+        multipart_body: dict | None = None,
+    ) -> Any:
+        """Generic call for spec-generated tools. `path` is the OpenAPI path (/v2/... or /api/v3/...).
+        Only GET is retried; writes are sent once so a 5xx can never duplicate a change."""
+        root = self._base_url[: -len("/v2")] if self._base_url.endswith("/v2") else self._base_url
+        if path.startswith("/api/"):
+            root = root[: -len("/api")] if root.endswith("/api") else root
+        url = f"{root}{path}"
+        return await self._request(
+            method, url, params=params, json_body=json_body, retries=_MAX_RETRIES if method == "GET" else 0
+        )
 
     def _retry_delay(self, resp: httpx.Response, attempt: int) -> float:
         # A generic Retry-After takes priority if present, but ClickUp's own
