@@ -1,6 +1,7 @@
 """Registrar for spec-generated tools (see generated_ops.py).
 
-Ordinary reads are plain read-only tools. restricted_read / write / high_risk tools carry
+Ordinary reads are plain read-only tools; the others are NOT registered at all unless the server
+passes a check_grant callable (the grant gate). restricted_read / write / high_risk tools carry
 _meta.requiresExplicitGrant=true and refuse to run unless check_grant(tool_name) is True;
 write and high_risk tools additionally need confirm=true. Responses are trimmed.
 """
@@ -168,6 +169,8 @@ def register(mcp, client_factory, *, check_grant=None, existing=()):
     for op in OPS:
         if op["name"] in existing:
             continue
+        if op["cls"] != "read" and check_grant is None:
+            continue  # restricted reads / writes / high-risk are only registered behind a grant gate
         gated = op["cls"] != "read"
         meta = {"category": "generated", "tags": ["generated", op["cls"]], "requiresExplicitGrant": gated}
         note = {"read": "", "restricted_read": " [restricted read: needs explicit grant]",

@@ -1,4 +1,4 @@
-"""Offline tests for spec-generated tools: one parametrized case per operation (respx mock transport).
+"""Offline tests for spec-generated tools: one parametrized case per operation (in-process mock transport, no respx dependency).
 
 Checks method, URL path, query params, request body, grant/confirm gating, _meta/annotations by class,
 response trimming and the error envelope. No network, no credentials.
@@ -8,12 +8,73 @@ from urllib.parse import quote
 
 import httpx
 import pytest
-import respx
 from mcp.server.fastmcp import FastMCP
 
 from clickup_mcp.tools import generated as G
 from clickup_mcp.tools.generated_ops import OPS
 from clickup_mcp.api_client import ClickUpClient
+
+class _Calls(list):
+    @property
+    def last(self):
+        return self[-1]
+
+
+class _Route:
+    def __init__(self, method, path):
+        self.method, self.path, self.response, self.calls = method, path, None, _Calls()
+
+    def mock(self, return_value):
+        self.response = return_value
+        return self
+
+    @property
+    def call_count(self):
+        return len(self.calls)
+
+    def matches(self, req):
+        return (self.method is None or req.method == self.method) and (self.path is None or req.url.path == self.path)
+
+
+class _MockTransport:
+    """Patches httpx.AsyncClient.send so every client (including shared module-level ones) hits the routes."""
+
+    def __init__(self, assert_all_called=True):
+        self.routes, self.assert_all_called = [], assert_all_called
+
+    def route(self, method=None, path=None):
+        r = _Route(method, path)
+        self.routes.append(r)
+        return r
+
+    def __enter__(self):
+        mock = self
+
+        async def send(client, request, **kw):
+            await request.aread()
+            for m_, p_, j_ in EXTRA:
+                if request.method == m_ and request.url.path == p_:
+                    return httpx.Response(200, json=j_, request=request)
+            for r in mock.routes:
+                if r.matches(request):
+                    r.calls.append(type("Call", (), {"request": request}))
+                    resp = r.response
+                    return httpx.Response(resp.status_code, content=resp.content, headers=resp.headers, request=request)
+            raise AssertionError(f"unmocked request {request.method} {request.url}")
+
+        self._orig = httpx.AsyncClient.send
+        httpx.AsyncClient.send = send
+        return self
+
+    def __exit__(self, *a):
+        httpx.AsyncClient.send = self._orig
+        if a[0] is None and self.assert_all_called:
+            assert all(r.calls for r in self.routes), "a mocked route was not called"
+
+
+class respx:  # minimal stand-in used below
+    mock = staticmethod(lambda assert_all_called=True: _MockTransport(assert_all_called))
+
 
 @pytest.fixture(autouse=True)
 def _no_sleep(monkeypatch):
@@ -27,6 +88,7 @@ def _no_sleep(monkeypatch):
 
 
 FACTORY = (lambda: ClickUpClient('tok'))
+EXTRA = []  # auth/token calls a vendor client makes before each request
 EXPECT = (lambda p: p if p.startswith("/api/") else "/api" + p)
 BY = {o["name"]: o for o in OPS}
 
@@ -188,3 +250,10 @@ async def test_path_param_injection_rejected():
         route = mock.route().mock(return_value=httpx.Response(200, json={}))
         assert "invalid_argument" in _text(await app.call_tool(op["name"], a))
         assert route.call_count == 0
+
+
+def test_default_registration_hides_gated_tools():
+    app = FastMCP("t")
+    G.register(app, FACTORY)  # no grant gate -> only ordinary reads are visible
+    names = {t.name for t in app._tool_manager.list_tools()}
+    assert names == {o["name"] for o in OPS if o["cls"] == "read"}

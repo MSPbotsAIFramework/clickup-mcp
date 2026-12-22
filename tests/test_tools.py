@@ -124,7 +124,7 @@ async def test_tools_list_snapshot():
 
     generated = {o["name"] for o in OPS}
     assert names - generated == set(EXPECTED_REQUIRED), f"unexpected tool set: {names - generated}"
-    assert len(tools) == 50 + len(generated - set(EXPECTED_REQUIRED))
+    assert len(tools) == 50 + sum(1 for o in OPS if o["cls"] == "read")
 
 
 @pytest.mark.asyncio
