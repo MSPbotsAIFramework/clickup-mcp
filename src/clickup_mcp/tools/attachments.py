@@ -105,7 +105,18 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
                 filename=filename,
             )
         except ClickUpError as e:
-            return e.to_envelope()
+            if e.refused or e.status_code == 429:
+                return e.to_envelope()
+            if e.status_code == 200:
+                why = "empty response" if "empty" in e.message else "response was not JSON"
+            else:
+                why = f"HTTP {e.status_code}" if e.status_code else "network error or timeout"
+            return error_envelope(
+                "outcome_unknown",
+                f"The file may have been uploaded (no clear answer from ClickUp: {why}). The comment was not posted. "
+                "Check the task's attachments first; do not repeat blindly.",
+                False,
+            )
         url = attachment.get("url") if isinstance(attachment, dict) else None
         if not url:
             return error_envelope(
@@ -119,9 +130,19 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         try:
             comment_result = await client.post(f"/task/{task_id}/comment", body)
         except ClickUpError as e:
+            att_id = attachment.get("id") if isinstance(attachment, dict) else None
+            state = (
+                "the comment was not posted"
+                if e.refused or e.status_code == 429
+                else "the comment may or may not have been posted; check the task's comments first"
+            )
             return error_envelope(
                 "upstream_error",
-                f"comment creation failed after file was uploaded successfully (url={url}): {e}",
-                True,
+                f"Step 1 done: the file is already uploaded (attachment id={att_id}, url={url}); {state}. "
+                f"Do not upload it again; post only the comment if needed. ClickUp said: {e.message}",
+                False,
+                attachment_id=att_id,
+                attachment_url=url,
+                http_status=e.status_code,
             )
         return dump_json_capped({"attachment": attachment, "comment": comment_result})

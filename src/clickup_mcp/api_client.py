@@ -23,6 +23,17 @@ _MAX_BACKOFF_SECONDS = 20.0
 _http_client: httpx.AsyncClient | None = None
 
 
+# Writes never follow a redirect: the request must reach ClickUp exactly once, as sent.
+_write_client: httpx.AsyncClient | None = None
+
+
+def _get_write_client() -> httpx.AsyncClient:
+    global _write_client
+    if _write_client is None:
+        _write_client = httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=False)
+    return _write_client
+
+
 def _get_http_client() -> httpx.AsyncClient:
     global _http_client
     if _http_client is None:
@@ -43,6 +54,34 @@ _STATUS_TO_CODE: dict[int, tuple[str, bool]] = {
 }
 
 
+_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+NOT_EXECUTED_MSG = "Not executed: ClickUp rate limit reached. Nothing was changed; retry in a minute."
+MAY_HAVE_RUN_MSG = (
+    "The change may have been executed (no clear answer from ClickUp: {why}). "
+    "Check the current state first; do not repeat it blindly."
+)
+
+
+def _empty_answer() -> "ClickUpError":
+    """A create/update answered 2xx with no content: that does not say whether it was applied."""
+    exc = ClickUpError(200, "", write=True)
+    exc.message = MAY_HAVE_RUN_MSG.format(why="empty response")
+    exc._code = "outcome_unknown"
+    return exc
+
+
+def _non_json_answer() -> "ClickUpError":
+    """A create/update/delete answered 2xx with a body that is not JSON: that does not say whether it was applied."""
+    exc = ClickUpError(200, "", write=True)
+    exc.message = MAY_HAVE_RUN_MSG.format(why="response was not JSON")
+    exc._code = "outcome_unknown"
+    return exc
+
+
+def _is_raw(result: Any) -> bool:
+    return isinstance(result, dict) and set(result) == {"raw_response"}
+
+
 def _classify(status_code: int) -> tuple[str, bool]:
     if status_code in _STATUS_TO_CODE:
         return _STATUS_TO_CODE[status_code]
@@ -52,14 +91,34 @@ def _classify(status_code: int) -> tuple[str, bool]:
 
 
 class ClickUpError(Exception):
-    def __init__(self, status_code: int, message: str):
+    """`write` marks a failed create/update/delete. For those: 429 = not executed (retryable); a vendor 4xx = refused,
+    its reason is shown; anything else (5xx, timeout, disconnect, 3xx) = outcome unknown, check before repeating."""
+
+    def __init__(self, status_code: int, message: str, write: bool = False):
         self.status_code = status_code
+        self.write = write
+        if write and status_code == 429:
+            message = NOT_EXECUTED_MSG
+        elif write and not (400 <= status_code < 500 and status_code != 408):
+            why = f"HTTP {status_code}" if status_code else "network error or timeout"
+            message = MAY_HAVE_RUN_MSG.format(why=why)
         self.message = message
         super().__init__(f"ClickUp API error {status_code}: {message}")
 
+    @property
+    def refused(self) -> bool:
+        """The vendor said no, so nothing was changed (writes only; reads have nothing to refuse)."""
+        return 400 <= self.status_code < 500 and self.status_code != 408
+
+    @property
+    def retryable(self) -> bool:
+        if self.write:
+            return self.status_code == 429
+        return _classify(self.status_code)[1]
+
     def to_envelope(self) -> str:
-        code, retryable = _classify(self.status_code)
-        return error_envelope(code, self.message, retryable)
+        code = "outcome_unknown" if self.write and not self.refused and self.status_code != 429 else _classify(self.status_code)[0]
+        return error_envelope(code, self.message, self.retryable)
 
 
 class ClickUpClient:
@@ -115,42 +174,29 @@ class ClickUpClient:
     async def put(self, path: str, body: Any = None, params: dict | None = None) -> Any:
         return await self._request("PUT", f"{self._base_url}{path}", params=params, json_body=body)
 
-    async def delete(self, path: str, params: dict | None = None) -> Any:
-        return await self._request("DELETE", f"{self._base_url}{path}", params=params)
+    async def delete(self, path: str, params: dict | None = None, empty_200_unknown: bool = False) -> Any:
+        return await self._request("DELETE", f"{self._base_url}{path}", params=params, empty_200_unknown=empty_200_unknown)
 
     async def post_multipart(
         self, path: str, field_name: str, file_content_base64: str, filename: str, params: dict | None = None
     ) -> Any:
         content = base64.b64decode(file_content_base64)
-        client = _get_http_client()
+        client = _get_write_client()
         url = f"{self._base_url}{path}"
-        # No Content-Type here — httpx sets the multipart boundary itself.
+        # No Content-Type here; httpx sets the multipart boundary itself. Sent once, never retried.
         headers = {"Authorization": self._token}
         params = self._clean_params(params)
-
-        last_exc: Exception | None = None
-        for attempt in range(_MAX_RETRIES + 1):
-            try:
-                resp = await client.post(
-                    url, headers=headers, params=params, files={field_name: (filename, content)}
-                )
-            except httpx.RequestError as e:
-                last_exc = e
-                if attempt < _MAX_RETRIES:
-                    await asyncio.sleep(min(2**attempt, _MAX_BACKOFF_SECONDS))
-                    continue
-                raise ClickUpError(0, f"{e or type(e).__name__} (url={url})") from e
-
-            if resp.status_code in _RETRYABLE_STATUS and attempt < _MAX_RETRIES:
-                await asyncio.sleep(self._retry_delay(resp, attempt))
-                continue
-
-            self._raise_for_status(resp)
-            return self._parse_body(resp)
-
-        if last_exc:
-            raise ClickUpError(0, f"{last_exc}") from last_exc
-        raise ClickUpError(0, "request failed with no response")
+        try:
+            resp = await client.post(url, headers=headers, params=params, files={field_name: (filename, content)})
+        except httpx.RequestError as e:
+            raise ClickUpError(0, f"{e or type(e).__name__}", write=True) from e
+        self._raise_for_status(resp, write=True)
+        result = self._parse_body(resp)
+        if result is None:
+            raise _empty_answer()
+        if _is_raw(result):
+            raise _non_json_answer()
+        return result
 
     async def _request(
         self,
@@ -158,34 +204,77 @@ class ClickUpClient:
         url: str,
         params: dict | None = None,
         json_body: Any = None,
+        retries: int = _MAX_RETRIES,
+        extra_headers: dict | None = None,
+        read_only: bool = False,
+        empty_200_unknown: bool = False,
     ) -> Any:
-        client = _get_http_client()
-        headers = self._headers()
+        write = method in _WRITE_METHODS and not read_only  # a query sent as POST changes nothing
+        client = _get_write_client() if write else _get_http_client()
+        headers = {**self._headers(), **(extra_headers or {})}
         params = self._clean_params(params)
+        if write:
+            retries = 0  # a write is sent once; a 5xx or timeout must never turn into a second change
 
-        last_exc: Exception | None = None
-        for attempt in range(_MAX_RETRIES + 1):
+        for attempt in range(retries + 1):
             try:
                 resp = await client.request(method, url, headers=headers, params=params, json=json_body)
             except httpx.RequestError as e:
-                last_exc = e
-                if attempt < _MAX_RETRIES:
+                if attempt < retries:
                     await asyncio.sleep(min(2**attempt, _MAX_BACKOFF_SECONDS))
                     continue
-                raise ClickUpError(0, f"{e or type(e).__name__} (url={url})") from e
+                raise ClickUpError(0, f"{e or type(e).__name__} (url={url})", write=write) from e
 
-            if resp.status_code in _RETRYABLE_STATUS and attempt < _MAX_RETRIES:
+            if resp.status_code in _RETRYABLE_STATUS and attempt < retries:
                 await asyncio.sleep(self._retry_delay(resp, attempt))
                 continue
 
-            self._raise_for_status(resp)
-            return self._parse_body(resp)
+            self._raise_for_status(resp, write=write)
+            result = self._parse_body(resp)
+            if result is None and empty_200_unknown and method == "DELETE":
+                # Only a real 204 confirms a delete; a 200 with no body does not.
+                if resp.status_code == 204:
+                    return {"ok": True}
+                raise _empty_answer()
+            if result is None and method in ("POST", "PUT", "PATCH"):
+                # A DELETE legitimately answers 204; a create/update must say what it did.
+                raise _empty_answer()
+            if write and _is_raw(result):
+                raise _non_json_answer()
+            return result
 
-        # Unreachable in practice (loop always returns or raises above), but
-        # keeps type checkers happy and guards against future edits.
-        if last_exc:
-            raise ClickUpError(0, f"{last_exc}") from last_exc
-        raise ClickUpError(0, "request failed with no response")
+        raise ClickUpError(0, "request failed with no response", write=write)
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        json_body: Any = None,
+        form_body: dict | None = None,
+        content: str | None = None,
+        content_type: str | None = None,
+        multipart_body: dict | None = None,
+        headers: dict | None = None,
+        side_effect: bool = False,
+        read_only: bool = False,
+        empty_200_unknown: bool = False,
+        **_ignored: Any,
+    ) -> Any:
+        """Generic call for spec-generated tools. `path` is the OpenAPI path (/v2/... or /api/v3/...).
+        Only GET is retried; writes are sent once so a 5xx can never duplicate a change."""
+        root = self._base_url[: -len("/v2")] if self._base_url.endswith("/v2") else self._base_url
+        if path.startswith("/api/"):
+            root = root[: -len("/api")] if root.endswith("/api") else root
+        url = f"{root}{path}"
+        if form_body is not None or content is not None or multipart_body is not None:
+            raise ClickUpError(400, "Request body type is not supported by this client", write=method in _WRITE_METHODS)
+        return await self._request(
+            method, url, params=params, json_body=json_body,
+            retries=0 if side_effect or (method != "GET" and not read_only) else _MAX_RETRIES, extra_headers=headers,
+            read_only=read_only, empty_200_unknown=empty_200_unknown,
+        )
 
     def _retry_delay(self, resp: httpx.Response, attempt: int) -> float:
         # A generic Retry-After takes priority if present, but ClickUp's own
@@ -218,7 +307,9 @@ class ClickUpClient:
         except ValueError:
             return {"raw_response": resp.text}
 
-    def _raise_for_status(self, resp: httpx.Response) -> None:
+    def _raise_for_status(self, resp: httpx.Response, write: bool = False) -> None:
+        if write and 300 <= resp.status_code < 400:
+            raise ClickUpError(resp.status_code, "redirect not followed", write=True)
         if resp.status_code >= 400:
             try:
                 detail = resp.json()
@@ -228,4 +319,4 @@ class ClickUpClient:
                     msg = str(detail)
             except ValueError:
                 msg = resp.text
-            raise ClickUpError(resp.status_code, str(msg))
+            raise ClickUpError(resp.status_code, str(msg), write=write)
