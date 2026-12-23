@@ -406,3 +406,145 @@ async def test_get_doc_page_reports_not_found_rather_than_unauthorized():
     error = (await _call("clickup_get_doc_page", doc_id="gone", page_id="gone"))["error"]
     assert error["code"] == "not_found"  # the point: not "unauthorized"
     assert error["authorized_workspaces"] == ONE_TEAM
+
+
+@respx.mock
+async def test_done_parent_types_and_resume():
+    _teams_route(ONE_TEAM)
+    _spaces_route("111")
+    task = dict(date_done="1700000000000", parent="p-1", custom_item_id=1, custom_fields=["hidden"])
+    route = respx.get(f"{DEFAULT_BASE_URL}/team/111/task").mock(
+        return_value=httpx.Response(
+            200, json={"tasks": [dict(task, id=str(i)) for i in range(5)], "last_page": False}
+        )
+    )
+    args = dict(
+        team_id="111",
+        date_done_gt=1600000000000,
+        date_done_lt=1800000000000,
+        parent="p-1",
+        custom_items=[0, 1, 1300],
+        include_closed=True,
+        page=3,
+        limit=2,
+    )
+    ids = []
+    for _ in range(3):
+        result = await _call("clickup_search_tasks", **args)
+        ids.extend(task["id"] for task in result["tasks"])
+        args.update(page=result["next_page"], page_offset=result["next_page_offset"])
+        params = route.calls.last.request.url.params
+        assert (
+            params["date_done_gt"] == "1600000000000" and params["date_done_lt"] == "1800000000000"
+        )
+        assert params.get_list("custom_items[]") == ["0", "1", "1300"]
+        assert (
+            params["parent"] == "p-1"
+            and params["page"] == "3"
+            and params["include_closed"] == "true"
+        )
+        row = result["tasks"][0]
+        assert row["parent"] == "p-1" and row["custom_item_id"] == 1
+        assert row["date_done"] == "2023-11-14T22:13:20Z" and "custom_fields" not in row
+    assert ids == ["0", "1", "2", "3", "4"]
+    assert args["page"] == 4 and args["page_offset"] == 0
+
+
+@respx.mock
+async def test_done_range_is_exclusive_and_ordered():
+    out = await _call("clickup_search_tasks", date_done_gt=500, date_done_lt=500)
+    assert out["error"]["code"] == "invalid_argument"
+    assert not respx.calls
+
+
+@respx.mock
+async def test_search_resume_after_size_cut():
+    _teams_route(ONE_TEAM)
+    _spaces_route("111")
+    route = respx.get(f"{DEFAULT_BASE_URL}/team/111/task").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "tasks": [{"id": str(i), "name": "x" * 400000} for i in range(3)],
+                "last_page": True,
+            },
+        )
+    )
+    result = await _call("clickup_search_tasks", team_id="111")
+    assert result["next_page"] == 0 and result["next_page_offset"] == 2
+    end = await _call("clickup_search_tasks", team_id="111", page_offset=2)
+    assert [row["id"] for row in end["tasks"]] == ["2"]
+    assert "next_page" not in end and route.call_count == 2
+
+
+@respx.mock
+async def test_paging_does_not_correct_a_stale_workspace():
+    _teams_route(ONE_TEAM)
+    out = await _call("clickup_search_tasks", team_id="222", page_offset=2)
+    assert out["error"]["code"] == "invalid_argument"
+    assert not any(r.request.url.path.endswith("/task") for r in respx.calls)
+
+
+@respx.mock
+async def test_comments_follow_two_part_cursor():
+    rows = [
+        {
+            "id": str(i),
+            "date": str(1700000000000 + i),
+            "resolved": False,
+            "reply_count": "4",
+            "comment_text": "sensitive",
+            "user": {"name": "private"},
+        }
+        for i in range(25, 0, -1)
+    ]
+    route = respx.get(f"{DEFAULT_BASE_URL}/task/a-1/comment").mock(
+        side_effect=[
+            httpx.Response(200, json={"comments": rows}),
+            httpx.Response(200, json={"comments": []}),
+        ]
+    )
+    first = await _call("clickup_get_task_comments", task_id="a-1", summary_only=True)
+    assert first["next"] == {"start": 1700000000001, "start_id": "1"}
+    assert first["comments"][-1] == {
+        "id": "1",
+        "date": "1700000000001",
+        "resolved": False,
+        "reply_count": 4,
+    }
+    assert "sensitive" not in str(first) and "private" not in str(first)
+    second = await _call("clickup_get_task_comments", task_id="a-1", **first["next"])
+    assert second == {"comments": []}
+    assert dict(route.calls.last.request.url.params) == {"start": "1700000000001", "start_id": "1"}
+
+
+@respx.mock
+async def test_custom_comments_exact_team():
+    _teams_route(ONE_TEAM)
+    route = respx.get(f"{DEFAULT_BASE_URL}/task/ABC-111/comment").mock(
+        return_value=httpx.Response(200, json={"comments": []})
+    )
+    args = {"task_id": "ABC-111", "custom_task_ids": True}
+    assert "error" in await _call("clickup_get_task_comments", **args, team_id="222")
+    assert "error" in await _call("clickup_get_task_comments", **args)
+    assert not route.called
+    assert await _call("clickup_get_task_comments", **args, team_id="111") == {"comments": []}
+    assert dict(route.calls.last.request.url.params) == {
+        "team_id": "111",
+        "custom_task_ids": "true",
+    }
+
+
+@respx.mock
+async def test_comments_incomplete_cursor_and_stall():
+    route = respx.get(f"{DEFAULT_BASE_URL}/task/a/comment").mock(
+        return_value=httpx.Response(200, json={"comments": [{"id": "1", "date": "1234"}]})
+    )
+    assert "error" in await _call("clickup_get_task_comments", task_id="a", start=1234)
+    assert not route.called
+    assert "error" in await _call(
+        "clickup_get_task_comments", task_id="a", start=1234, start_id="1"
+    )
+    assert await _call("clickup_get_task_comments", task_id="a", start_id="1") == {
+        "comments": [{"id": "1", "date": "1234"}]
+    }

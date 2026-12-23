@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from .._json import dump_json_capped, error_envelope
@@ -11,7 +12,7 @@ from ._teams import ambiguous_write_envelope, annotate, resolve_team_scope
 
 
 def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
     async def clickup_attach_task_file(
         task_id: Annotated[
             str, Field(description="The task ID, or the custom ID when custom_task_ids is True.")
@@ -70,7 +71,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
     async def clickup_create_comment_with_image(
         task_id: Annotated[str, Field(description="The task ID to attach the file to and comment on.")],
         file_content_base64: Annotated[

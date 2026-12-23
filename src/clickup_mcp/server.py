@@ -89,7 +89,7 @@ class GatewayTokenMiddleware:
             _gateway_token_var.reset(ctx_token)
 
 
-def create_mcp_server(settings: Settings) -> FastMCP:
+def create_mcp_server(settings: Settings, *, enable_generated=False, consume_grant=None, check_grant=None) -> FastMCP:
     """Build the FastMCP server instance and register all tools."""
     # The container runs on an internal docker network behind mcp-gateway, which
     # forwards requests with Host: clickup-mcp:8080. The MCP SDK's DNS-rebinding
@@ -131,7 +131,7 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     if not settings.has_credentials:
         # Graceful degradation: register only a diagnostic tool when no credentials
         # (stdio transport only — HTTP/gateway transport always has_credentials=True).
-        @mcp.tool()
+        @mcp.tool(annotations={"readOnlyHint": True})
         async def clickup_test_connection() -> str:
             """Test ClickUp connection. Shows configuration requirements when credentials are missing."""
             return (
@@ -149,9 +149,10 @@ def create_mcp_server(settings: Settings) -> FastMCP:
         return mcp
 
     # Import and register all tool domains
-    from .tools import attachments, comments, docs, folders, lists, people, rocks, spaces, tasks, workspaces
+    from .tools import checklist_names, attachments, metadata, comments, docs, folders, lists, people, rocks, spaces, tasks, workspaces
 
     workspaces.register(mcp, client_factory)
+    metadata.register(mcp, client_factory, check_grant=check_grant)
     spaces.register(mcp, client_factory)
     folders.register(mcp, client_factory)
     lists.register(mcp, client_factory)
@@ -161,5 +162,13 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     comments.register(mcp, client_factory)
     docs.register(mcp, client_factory)
     attachments.register(mcp, client_factory)
+    checklist_names.register(mcp)
 
+    from .tools import generated as spec_tools
+
+    spec_tools.register(mcp, client_factory, check_grant=check_grant)
+
+    if enable_generated:
+        from .generated_runtime import register
+        register(mcp, client_factory, consume_grant)
     return mcp

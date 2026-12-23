@@ -15,6 +15,7 @@ from ._common import (
     NO_TOKEN,
     fetch_space_names,
     project_task,
+    ms_to_iso,
 )
 from ._teams import (
     ambiguous_write_envelope,
@@ -25,6 +26,10 @@ from ._teams import (
     resolve_team_scope,
     team_error_envelope,
 )
+
+
+UnixMs = Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
+TaskTypeId = Annotated[int, Field(strict=True, ge=0, le=9007199254740991)]
 
 
 class CustomFieldValue(BaseModel):
@@ -88,6 +93,21 @@ async def _set_custom_fields(
         except ClickUpError as e:
             results.append({"id": cf.id, "status": "error", "error": e.message})
     return results
+
+
+def _search_result(task, target, space_names):
+    result = project_task(task, target, space_names)
+    for key in ("date_created", "date_updated", "date_done", "start_date"):
+        value = task.get(key)
+        if type(value) in (str, int) and str(value).isascii() and str(value).isdigit() and len(str(value)) <= 13:
+            result[key] = ms_to_iso(value)
+    parent = task.get("parent")
+    if isinstance(parent, str) and parent.isascii() and parent.replace("-", "").replace("_", "").isalnum():
+        result["parent"] = parent
+    kind = task.get("custom_item_id")
+    if type(kind) is int and 0 <= kind <= 9007199254740991:
+        result["custom_item_id"] = kind
+    return result
 
 
 def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -> None:
@@ -191,7 +211,9 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         limit: Annotated[int, Field(description="Max tasks to return (1-200).")] = 50,
         order_by: Annotated[
             str | None,
-            Field(description="Field to sort by (id, created, updated, due_date); pair with reverse."),
+            Field(
+                description="Field to sort by (id, created, updated, due_date); pair with reverse."
+            ),
         ] = None,
         reverse: Annotated[
             bool | None, Field(description="Reverse the order_by sort direction (descending).")
@@ -211,7 +233,9 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         ] = None,
         project_ids: Annotated[
             list[str] | None,
-            Field(description="Filter to these folder IDs (ClickUp calls folders 'projects' here)."),
+            Field(
+                description="Filter to these folder IDs (ClickUp calls folders 'projects' here)."
+            ),
         ] = None,
         list_ids: Annotated[
             list[str] | None,
@@ -224,7 +248,8 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
             ),
         ] = None,
         statuses: Annotated[
-            list[str] | None, Field(description="Filter to these status names (e.g. 'in progress').")
+            list[str] | None,
+            Field(description="Filter to these status names (e.g. 'in progress')."),
         ] = None,
         include_closed: Annotated[
             bool | None, Field(description="Include tasks in a closed/done status.")
@@ -238,7 +263,9 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
                 )
             ),
         ] = None,
-        tags: Annotated[list[str] | None, Field(description="Filter to tasks carrying these tag names.")] = None,
+        tags: Annotated[
+            list[str] | None, Field(description="Filter to tasks carrying these tag names.")
+        ] = None,
         due_date_gt: Annotated[
             int | None, Field(description="Due date greater than (Unix ms timestamp).")
         ] = None,
@@ -257,6 +284,33 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         date_updated_lt: Annotated[
             int | None, Field(description="Update date less than (Unix ms timestamp).")
         ] = None,
+        date_done_gt: Annotated[
+            UnixMs | None, Field(description="Done after this Unix millisecond timestamp.")
+        ] = None,
+        date_done_lt: Annotated[
+            UnixMs | None, Field(description="Done before this Unix millisecond timestamp.")
+        ] = None,
+        parent: Annotated[
+            str | None,
+            Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$", description="Return children of this task ID."),
+        ] = None,
+        custom_items: Annotated[
+            list[TaskTypeId] | None,
+            Field(
+                min_length=1,
+                max_length=100,
+                description="Task types: 0 tasks, 1 milestones, or workspace custom IDs.",
+            ),
+        ] = None,
+        page_offset: Annotated[
+            int,
+            Field(
+                strict=True,
+                ge=0,
+                le=99,
+                description="Resume inside one workspace page at next_page_offset.",
+            ),
+        ] = 0,
     ) -> str:
         """Search tasks across ClickUp workspaces with filters.
 
@@ -264,14 +318,24 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         clickup_list_tasks_for_person for a plain person lookup; use this
         for space/list/tag/date-range filters it lacks.
 
-        Returns { tasks: [...], truncated: bool } plus team_id or
-        searched_workspaces. Each task: id/name/status/priority/due_date/
-        list_name/space_name/team_id.
+        For a single workspace, resume using next_page and
+        next_page_offset together. Task summaries include available
+        dates, parent, type, list, status and priority.
         """
         client = client_factory()
         if client is None:
             return NO_TOKEN
         params: dict = {}
+        if date_done_gt is not None and date_done_lt is not None and date_done_gt >= date_done_lt:
+            return error_envelope("invalid_argument", "Invalid date_done range", False)
+        if date_done_gt is not None:
+            params["date_done_gt"] = date_done_gt
+        if date_done_lt is not None:
+            params["date_done_lt"] = date_done_lt
+        if parent is not None:
+            params["parent"] = parent
+        if custom_items is not None:
+            params["custom_items[]"] = custom_items
         if order_by is not None:
             params["order_by"] = order_by
         if reverse is not None:
@@ -310,6 +374,10 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
 
         limit = max(1, min(limit, MAX_TASKS))
 
+        if page_offset and scope.corrected_from:
+            return error_envelope(
+                "invalid_argument", "Resume requires the original workspace", False
+            )
         if len(scope.team_ids) == 1:
             target = scope.team_ids[0]
             try:
@@ -318,13 +386,42 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
                 return team_error_envelope(e, scope.teams, target)
             space_names = await fetch_space_names(client, target)
             found = (result or {}).get("tasks", []) or []
+            if (page_offset and page_offset >= len(found)) or len(found) > CLICKUP_PAGE_SIZE:
+                return error_envelope(
+                    "upstream_error", "Task page changed. Restart this page.", False
+                )
+            selected = [
+                _search_result(t, target, space_names)
+                for t in found[page_offset : page_offset + limit]
+            ]
+            last = (result or {}).get("last_page")
             payload = {
-                "tasks": [project_task(t, target, space_names) for t in found[:limit]],
-                "truncated": len(found) > limit,
-                "last_page": (result or {}).get("last_page"),
+                "tasks": selected,
+                "truncated": len(found) > page_offset + limit,
+                "last_page": last,
                 "team_id": target,
             }
-            return dump_json_capped(annotate(payload, scope))
+            payload = annotate(payload, scope)
+            # Keep the cursor aligned even when the JSON size budget cuts the page.
+            while True:
+                end = page_offset + len(selected)
+                if end < len(found):
+                    payload.update(truncated=True, next_page=page, next_page_offset=end)
+                elif found and (
+                    last is False or (last is None and len(found) == CLICKUP_PAGE_SIZE)
+                ):
+                    payload.update(next_page=page + 1, next_page_offset=0)
+                encoded = dump_json_capped(payload)
+                check = json.loads(encoded)
+                if check.get("truncated_field") != "tasks":
+                    return encoded
+                count = len(check["tasks"])
+                if not 0 < count < len(selected):
+                    return error_envelope("upstream_error", "Task exceeds output size limit", False)
+                selected = selected[:count]
+                payload["tasks"] = selected
+        if page_offset:
+            return error_envelope("invalid_argument", "Resume with one workspace ID", False)
 
         # Several workspaces and no explicit choice: search all of them and merge,
         # rather than making the caller pick one blind. A single `page` number has
@@ -349,7 +446,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
                     if len(merged) >= limit:
                         truncated = True
                         break
-                    merged.append(project_task(task, target, space_names))
+                    merged.append(_search_result(task, target, space_names))
                 if truncated or len(page_tasks) < CLICKUP_PAGE_SIZE:
                     break
                 current += 1
@@ -359,7 +456,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
             {"tasks": merged, "searched_workspaces": scope.teams, "truncated": truncated}
         )
 
-    @mcp.tool()
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
     async def clickup_create_task(
         list_id: Annotated[str, Field(description="The list ID where the task will be created.")],
         name: Annotated[str, Field(description="Task name/title.")],
@@ -467,7 +564,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(idempotentHint=True))
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=True))
     async def clickup_update_task(
         task_id: Annotated[
             str, Field(description="The task ID, or the custom ID when custom_task_ids is True.")
@@ -600,7 +697,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
             result = {**(result or {}), "custom_fields": field_results}
         return dump_json_capped(result)
 
-    @mcp.tool(annotations=ToolAnnotations(destructiveHint=True))
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True))
     async def clickup_delete_task(
         task_id: Annotated[
             str, Field(description="The task ID, or the custom ID when custom_task_ids is True.")
@@ -653,7 +750,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(idempotentHint=True))
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=True))
     async def clickup_move_task(
         task_id: Annotated[
             str, Field(description="The task ID, or the custom ID when custom_task_ids is True.")

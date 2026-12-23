@@ -15,6 +15,28 @@ from clickup_mcp.server import create_mcp_server
 
 # Every tool this server registers, with its required (non-default) params.
 EXPECTED_REQUIRED: dict[str, set[str]] = {
+    "clickup_rename_checklist": {"team_id", "task_id", "checklist_id", "expected_name", "new_name"},
+    "clickup_rename_checklist_item": {"team_id", "task_id", "checklist_id", "item_id", "expected_name", "new_name"},
+    "clickup_count_view_comments": {"id"},
+    "clickup_count_list_comments": {"id"},
+    "clickup_count_comment_replies": {"id"},
+    "clickup_count_task_members": {"id"},
+    "clickup_count_list_members": {"id"},
+    "clickup_count_team_goals": {"id"},
+    "clickup_count_team_task_templates": {"id"},
+    "clickup_count_team_list_templates": {"id"},
+    "clickup_count_team_folder_templates": {"id"},
+    "clickup_count_team_custom_items": {"id"},
+    "clickup_count_view_tasks": {"id"},
+    "clickup_list_list_views": {"id"},
+    "clickup_list_list_fields": {"id"},
+    "clickup_list_folder_views": {"id"},
+    "clickup_list_folder_fields": {"id"},
+    "clickup_list_space_tags": {"id"},
+    "clickup_list_space_views": {"id"},
+    "clickup_list_space_fields": {"id"},
+    "clickup_list_team_views": {"id"},
+    "clickup_list_team_fields": {"id"},
     "clickup_get_task": {"task_id"},
     "clickup_search_tasks": set(),
     "clickup_create_task": {"list_id", "name"},
@@ -46,6 +68,26 @@ EXPECTED_REQUIRED: dict[str, set[str]] = {
 }
 
 READ_ONLY_TOOLS = {
+    "clickup_count_view_comments",
+    "clickup_count_list_comments",
+    "clickup_count_comment_replies",
+    "clickup_count_task_members",
+    "clickup_count_list_members",
+    "clickup_count_team_goals",
+    "clickup_count_team_task_templates",
+    "clickup_count_team_list_templates",
+    "clickup_count_team_folder_templates",
+    "clickup_count_team_custom_items",
+    "clickup_count_view_tasks",
+    "clickup_list_list_views",
+    "clickup_list_list_fields",
+    "clickup_list_folder_views",
+    "clickup_list_folder_fields",
+    "clickup_list_space_tags",
+    "clickup_list_space_views",
+    "clickup_list_space_fields",
+    "clickup_list_team_views",
+    "clickup_list_team_fields",
     "clickup_get_task",
     "clickup_search_tasks",
     "clickup_get_task_comments",
@@ -63,7 +105,7 @@ READ_ONLY_TOOLS = {
     "clickup_list_spaces",
 }
 
-DESTRUCTIVE_TOOLS = {"clickup_delete_task", "clickup_delete_folder"}
+DESTRUCTIVE_TOOLS = {"clickup_rename_checklist","clickup_rename_checklist_item", "clickup_delete_task", "clickup_delete_folder"}
 
 IDEMPOTENT_TOOLS = {
     "clickup_update_task",
@@ -78,8 +120,24 @@ async def test_tools_list_snapshot():
     mcp = create_mcp_server(Settings(mcp_transport="http"))
     tools = await mcp.list_tools()
     names = {t.name for t in tools}
-    assert names == set(EXPECTED_REQUIRED), f"unexpected tool set: {names}"
-    assert len(tools) == 28
+    from clickup_mcp.tools.generated_ops import OPS
+
+    generated = {o["name"] for o in OPS}
+    assert names - generated == set(EXPECTED_REQUIRED), f"unexpected tool set: {names - generated}"
+    # generated tools are default-off: none appear without a grant gate
+    assert not (names & generated)
+    assert len(tools) == 50
+
+
+@pytest.mark.asyncio
+async def test_generated_tools_appear_when_grant_allows_all():
+    from clickup_mcp.tools.generated_ops import OPS
+
+    mcp = create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda name: True)
+    names = {t.name for t in await mcp.list_tools()}
+    # only the SERVED classes (plain reads) are registered; write / high_risk / restricted_read stay out
+    assert {o["name"] for o in OPS if o["cls"] == "read"} <= names
+    assert not {o["name"] for o in OPS if o["cls"] != "read"} & names
 
 
 @pytest.mark.asyncio

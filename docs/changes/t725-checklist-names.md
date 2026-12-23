@@ -1,0 +1,9 @@
+# Restricted checklist renames
+
+The standard ClickUp server has no issuer and rejects both operations. [EditChecklist](https://developer.clickup.com/reference/editchecklist) and [EditChecklistItem](https://developer.clickup.com/reference/editchecklistitem) are restricted to a single name field. No order, assignment, hierarchy or completion fields are sent.
+
+A trusted host must authenticate tenant and actor and select a dedicated connection. It must authorize reading the complete task before and after the change, as well as the single rename. Approval must match the exact operation, server-bound tenant, actor and connection, ClickUp workspace, canonical task ID, checklist, item if applicable, current name and new name. The issuer must reject expired or revoked approvals and atomically consume each one across replicas before handing out a lease. Supplied IDs and confirmation alone cannot grant rights.
+
+Both reads check the workspace and task returned by ClickUp. Each specified ID must have a unique matching record in its expected parent. Only top-level checklist items with complete parent evidence are accepted. Task details can contain personal information. Never log task bodies. The result only includes matching identifiers and a confirmation flag.
+
+The published GetTask schema leaves the checklist array elements underspecified. Checks use the documented checklist object and fail closed if a field is absent. The contract does not offer an atomic old-name condition. A concurrent edit can occur during the operation. If a write or readback fails, verify the actual state before authorizing any other change. Never repeat an uncertain write. A confirmed rename can be reversed with a new approval with names swapped. This cannot undo any notifications or automations that ran. No live writes were attempted.
