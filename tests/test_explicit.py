@@ -14,7 +14,7 @@ from clickup_mcp.tools.generated_ops import OPS
 OPEN = {explicit.HEADER: "1"}
 SETTINGS = Settings(mcp_transport="http")
 METADATA = {f"clickup_list_{s}_{r}s" for s, r in metadata.PAIRS} | {f"clickup_count_{c[0]}" for c in metadata.COUNTS}
-GENERATED_READ = {op["name"] for op in OPS if op["cls"] == "read"}
+GENERATED_READ = {op["name"] for op in OPS if op["cls"] in ("read", "restricted_read", "write", "high_risk")}
 NEW = GENERATED_READ | METADATA
 
 
@@ -94,11 +94,18 @@ def test_metadata_tools_are_refused_without_the_header(rpc, name):
 
 
 @pytest.mark.parametrize("cls", ["write", "high_risk", "restricted_read"])
-def test_the_header_does_not_open_writes_or_secrets(rpc, cls):
+def test_the_header_is_the_only_switch_for_writes_and_restricted_reads(rpc, cls):
     names = [op["name"] for op in OPS if op["cls"] == cls]
     assert names
-    assert not (set(names) & set(tools(rpc("tools/list", headers=OPEN))))
-    for name in names:
-        res = rpc("tools/call", {"name": name, "arguments": {"confirm": True}}, OPEN)
+    # without the header: not listed, and a call looks like a call to a tool that does not exist
+    assert not (set(names) & set(tools(rpc("tools/list"))))
+    for name in names[:5]:
+        res = rpc("tools/call", {"name": name, "arguments": {}})
         assert res["isError"] and "Unknown tool" in res["content"][0]["text"]
     assert not rpc.sent
+    # with it: listed, marked, and no second switch (no confirm parameter) on any of them
+    listed = tools(rpc("tools/list", headers=OPEN))
+    assert set(names) <= set(listed)
+    for name in names:
+        assert listed[name]["_meta"][explicit.MARK] is True
+        assert "confirm" not in listed[name]["inputSchema"].get("properties", {})

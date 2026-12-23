@@ -1,9 +1,9 @@
-"""Vendor hooks for the generated read tools: page-size limit and "how to get the next page" notes."""
+"""Vendor hooks for the generated tools: page-size limit and "how to get the next page" notes."""
 import json
 import re
 
 from . import generated as G
-from .generated_ops import OPS
+from .generated_ops import OPS, SECRET_TOOLS
 from .generated import error_envelope
 
 
@@ -21,7 +21,7 @@ async def guard(op, kw, client):
 
 # Paged reads send an explicit page size, so "next page" never skips rows that ClickUp's own larger default would have held.
 _LIMIT_PATHS = [re.compile("^" + re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(o["path"])) + "$")
-                for o in OPS if o["cls"] == "read" and o["method"] == "GET" and any(p["py"] == "limit" for p in o["params"])]
+                for o in OPS if o["cls"] in ("read", "restricted_read") and o["method"] == "GET" and any(p["py"] == "limit" for p in o["params"])]
 
 
 class DefaultLimitClient:
@@ -48,14 +48,15 @@ def with_default_limit(client_factory):
 
 def shape(op, kw, data):
     """Returns the rendered text; when the answer was cut, says how to continue."""
-    text = G.render(data)
+    names = {p["py"] for p in op["params"]}
+    # The tools that exist to return a secret keep it; every other tool withholds those fields.
+    text = G.render(data, frozenset(names), strict=op["name"] not in SECRET_TOOLS, cap=op["name"] not in SECRET_TOOLS)
     obj = json.loads(text)
     cut = isinstance(obj, dict) and obj.get("truncated") is True and "partial" in obj
     if not cut:
         cut = '"_truncated"' in text
     if not cut:
-        return None
-    names = {p["py"] for p in op["params"]}
+        return text if op["name"] in SECRET_TOOLS else None  # the generic renderer would withhold the secret
     if "limit" in names and isinstance(obj, dict) and obj.get("truncated") is True:
         how = ("The answer was too long and was cut, so a cursor may be missing. Call again with a smaller limit (for example 10)"
                + (" and cursor=<next_cursor>." if "cursor" in names else "."))

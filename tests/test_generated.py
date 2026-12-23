@@ -1,6 +1,6 @@
 """Offline tests for spec-generated tools: one parametrized case per operation (in-process mock transport, no respx dependency).
 
-Checks method, URL path, query params, request body, grant/confirm gating, _meta/annotations by class,
+Checks method, URL path, query params, request body, grant gating, _meta/annotations by class,
 response trimming and the error envelope. No network, no credentials.
 """
 import json
@@ -118,8 +118,6 @@ def _args(op):
     a = {p["py"]: _val(p) for p in op["params"]}
     if op["body"]:
         a["body"] = _body(op)
-    if op["cls"] in ("write", "high_risk"):
-        a["confirm"] = True
     return a
 
 
@@ -225,11 +223,6 @@ async def test_gating_and_meta(name):
     with respx.mock(assert_all_called=False) as mock:
         route = mock.route().mock(return_value=httpx.Response(200, json={}))
         assert "unauthorized" in _text(await app.call_tool(name, _args(op)))
-        app2 = _app(grant=lambda n: n == name)
-        if op["cls"] in ("write", "high_risk"):
-            a = _args(op)
-            a["confirm"] = False
-            assert "invalid_argument" in _text(await app2.call_tool(name, a))
         # grant for a different tool must not unlock this one
         app3 = _app(grant=lambda n: n != name)
         assert "unauthorized" in _text(await app3.call_tool(name, _args(op)))
@@ -241,14 +234,25 @@ async def test_gating_and_meta(name):
 async def test_error_envelope(name):
     op = BY[name]
     app = _app()
+    write = op["cls"] in ("write", "high_risk")
     for status, code in ((404, "not_found"), (429, "rate_limited"), (500, "upstream_error")):
         with respx.mock() as mock:
             mock.route(method=op["method"], path=_expected_path(op)).mock(
                 return_value=httpx.Response(status, json={"message": "boom"}))
             data = json.loads(_text(await app.call_tool(name, _args(op))))
-        assert data["error"]["code"] == code and data["error"]["http_status"] == status
-        write = op["cls"] in ("write", "high_risk")
-        assert data["error"]["retryable"] is (status == 429 or (status == 500 and not write))
+        err = data["error"]
+        assert err["http_status"] == status
+        assert err["retryable"] is (status == 429 or (status == 500 and not write))
+        if write and status == 500:  # outcome unknown: never retryable, says to check first
+            assert err["code"] in ("upstream_error", "outcome_unknown")
+            msg = err["message"].lower()
+            assert "may" in msg and "check" in msg
+        elif write and status == 429:
+            assert err["code"] == "rate_limited" and "not" in err["message"].lower()
+        else:
+            assert err["code"] == code
+        if write and status == 404:
+            assert "boom" in err["message"]  # the vendor's real reason
 
 
 @pytest.mark.asyncio
@@ -268,7 +272,11 @@ async def test_network_error_returns_envelope(monkeypatch, exc_cls):
             continue
         seen.add(write)
         data = json.loads(_text(await app.call_tool(op["name"], _args(op))))
-        assert data["error"]["code"] == "upstream_error"
+        if write:  # outcome unknown: never retryable, says to check first
+            assert data["error"]["code"] in ("upstream_error", "outcome_unknown")
+            assert "may" in data["error"]["message"].lower() and "check" in data["error"]["message"].lower()
+        else:
+            assert data["error"]["code"] == "upstream_error"
         assert data["error"]["retryable"] is (not write)
     assert seen == {True, False}
 

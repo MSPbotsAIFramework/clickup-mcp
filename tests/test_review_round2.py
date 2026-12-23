@@ -16,13 +16,15 @@ from clickup_mcp.tools.metadata import PAIRS
 
 BY = {o["name"]: o for o in OPS}
 DROPPED = [
-    "username", "userName", "budget", "monthly_budget", "margin", "Revenue", "description", "content", "text_content",
-    "textContent", "comment_text", "commentText", "notes", "note", "body", "messageBody", "bio", "topic", "command",
-    "commandLine", "script", "output", "stdout", "trace", "log", "logs", "request_body", "requestBody",
+    "username", "userName", "budget", "monthly_budget", "margin", "Revenue",
+    "request_body", "requestBody",
     "connection_string", "connectionString", "secure_value", "secureValue", "webhook", "webhook_url", "partnerUrl",
     "api_key", "apiKey", "password", "email", "phone", "hourly_rate", "price", "custom_fields", "customFields",
     "link", "uri", "pin", "otp", "authorization", "certificate",
 ]
+# Free-form text (comments, chat, doc pages, descriptions, logs) is not withheld: the tools that return it are
+# restricted reads, which say so in their description and are hidden without the explicit-grant header.
+FREE_TEXT = ['description', 'content', 'text_content', 'textContent', 'comment_text', 'commentText', 'notes', 'note', 'body', 'messageBody', 'bio', 'topic', 'command', 'commandLine', 'script', 'output', 'stdout', 'trace', 'log', 'logs', 'message', 'text', 'html', 'bodyHtml', 'markdown', 'comment', 'comments', 'commentHtml', 'plainText', 'messageText']
 KEPT = ["id", "name", "status", "cost_centre", "costCentre", "exchange_rate", "currency", "tax_rate", "taxRates",
         "date_created", "descriptor", "pinned", "catalog", "scripture", "team_id", "limit", "next_cursor"]
 
@@ -32,6 +34,40 @@ def test_dropped_at_every_depth(key):
     data = {"id": 1, key: "x", "nested": {"k": [{"id": 2, key: "y"}]}}
     out = G.slim(data)
     assert key not in out and key not in out["nested"]["k"][0] and out["nested"]["k"][0]["id"] == 2
+
+
+@pytest.mark.parametrize("key", FREE_TEXT)
+def test_free_text_is_kept_nested(key):
+    data = {"id": 1, key: "x", "nested": {"k": [{"id": 2, key: "y"}]}}
+    out = G.slim(data)
+    assert out == data
+
+
+def test_restricted_reads_say_they_return_sensitive_content():
+    app = FastMCP("t")
+    G.register(app, lambda: None, check_grant=lambda n: True)
+    tools = {t.name: t for t in asyncio.run(app.list_tools())}
+    restricted = [o["name"] for o in OPS if o["cls"] == "restricted_read"]
+    assert restricted
+    for n in restricted:
+        assert "sensitive" in tools[n].description.lower(), n
+
+
+def test_secrets_come_back_only_from_the_secret_tools():
+    from clickup_mcp.tools.generated_ops import SECRET_TOOLS
+    assert len(SECRET_TOOLS) == 4
+    data = {"id": 1, "webhooks": [{"id": "w", "secret": "s3cr3t", "token": "tok", "password": "pw"}]}
+    for name in SECRET_TOOLS:
+        o = BY[name]
+        assert G._summary(o).startswith("Returns a password / secret in plain text")
+        assert "s3cr3t" in S.shape(o, {}, data)
+        long = "t" * 2000
+        assert long in S.shape(o, {}, {"id": 1, "webhooks": [{"id": "w", "secret": long}]})
+    for o in OPS:
+        if o["name"] in SECRET_TOOLS:
+            continue
+        text = S.shape(o, {}, data) or G.render(data, frozenset(p["py"] for p in o["params"]))
+        assert "s3cr3t" not in text and "tok" not in text and '"pw"' not in text, o["name"]
 
 
 @pytest.mark.parametrize("key", KEPT)
@@ -51,14 +87,14 @@ def test_demoted_reads():
     app = FastMCP("t")
     G.register(app, lambda: None, check_grant=lambda n: True)
     names = {t.name for t in asyncio.run(app.list_tools())}
-    assert not names & {n for n, o in BY.items() if o["cls"] != "read"}
+    assert set(BY) <= names  # registered (still hidden without the header), not dropped
 
 
 def test_metadata_fields_demoted_and_marked():
     assert not [p for p in PAIRS if p[1] == "field"]
     mcp = create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda n: True)
     tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
-    assert not [n for n in tools if n.endswith("_fields")]
+    assert not [n for n in tools if n.endswith("_fields") and n not in BY]  # no metadata tool; the generated ones are fine
     meta = [t for n, t in tools.items() if n.startswith(("clickup_count_", "clickup_list_")) and n != "clickup_list_members"
             and n not in ("clickup_list_spaces", "clickup_list_tasks_for_person", "clickup_list_rocks_for_org")]
     assert len(meta) == 11 + 5
@@ -134,8 +170,7 @@ async def test_empty_200_on_create_or_update_may_have_executed(monkeypatch):
 # ---- round 3 ----
 NEW_DROPPED = ["key", "private_key", "privateKey", "signing_key", "signingKey", "apikey", "passcode", "passCode", "jwt",
                "cookie", "cookies", "headers", "BillRate", "billRate", "salary", "amount", "Amount", "billing",
-               "billingAddress", "message", "text", "html", "bodyHtml", "markdown", "comment", "comments", "commentHtml",
-               "plainText", "messageText"]
+               "billingAddress"]
 NEW_KEPT = ["comment_count", "commentType", "message_id", "keyword", "monkey_id", "tally",
             "context", "status_keyed_id"]
 
@@ -213,11 +248,42 @@ async def test_old_delete_204_still_succeeds(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_old_delete_empty_200_is_outcome_unknown(monkeypatch):
+    _mock(monkeypatch, lambda r: httpx.Response(200))
+    for name, args in (("clickup_delete_folder", {"folder_id": "1", "confirm": True}),
+                       ("clickup_delete_task", {"task_id": "1", "confirm": True})):
+        err = json.loads(await _call(name, args))["error"]
+        assert err["code"] == "outcome_unknown" and err["retryable"] is False
+        assert "may have been executed" in err["message"] and "check" in err["message"].lower()
+
+
+@pytest.mark.asyncio
+async def test_generated_delete_empty_200_is_unknown(monkeypatch):
+    _mock(monkeypatch, lambda r: httpx.Response(200))
+    err = json.loads(await _call("clickup_delete_task_link", {"task_id": "1", "links_to": "2"}, grant=lambda n: True))["error"]
+    assert err["code"] == "outcome_unknown" and err["retryable"] is False
+
+
+@pytest.mark.asyncio
+async def test_generated_delete_204_is_success(monkeypatch):
+    _mock(monkeypatch, lambda r: httpx.Response(204))
+    out = json.loads(await _call("clickup_delete_task_link", {"task_id": "1", "links_to": "2"}, grant=lambda n: True))
+    assert "error" not in out
+
+
+def test_people_field_value_tools_not_registered():
+    mcp = create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda n: True)
+    names = {t.name for t in asyncio.run(mcp.list_tools())}
+    assert not names & {"clickup_v3_public_list_people_field_values", "clickup_v3_public_search_people_field_values"}
+
+
+@pytest.mark.asyncio
 async def test_comment_with_image_empty_upload_says_may_have_uploaded(monkeypatch):
     _mock(monkeypatch, lambda r: httpx.Response(200))
     out = json.loads(await _call("clickup_create_comment_with_image",
                                  {"task_id": "1", "file_content_base64": "YQ==", "filename": "a.png"}))
     assert "may have been uploaded" in out["error"]["message"] and out["error"]["retryable"] is False
+    assert out["error"]["message"].count("no clear answer") == 1
 
 
 @pytest.mark.asyncio

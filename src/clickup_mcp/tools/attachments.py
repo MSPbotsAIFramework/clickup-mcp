@@ -107,10 +107,13 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             if e.refused or e.status_code == 429:
                 return e.to_envelope()
+            if e.status_code == 200:
+                why = "empty response" if "empty" in e.message else "response was not JSON"
+            else:
+                why = f"HTTP {e.status_code}" if e.status_code else "network error or timeout"
             return error_envelope(
                 "outcome_unknown",
-                "The file may have been uploaded (no clear answer from ClickUp: "
-                f"{'empty response' if e.status_code == 200 else e.message}). The comment was not posted. "
+                f"The file may have been uploaded (no clear answer from ClickUp: {why}). The comment was not posted. "
                 "Check the task's attachments first; do not repeat blindly.",
                 False,
             )

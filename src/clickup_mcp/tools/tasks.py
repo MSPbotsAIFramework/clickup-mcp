@@ -647,7 +647,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
             params["custom_task_ids"] = "true"
             params["team_id"] = scope.team_ids[0]
         try:
-            await client.delete(f"/task/{task_id}", params or None)
+            await client.delete(f"/task/{task_id}", params or None, empty_200_unknown=True)
             payload = {"deleted": True, "task_id": task_id}
             return dump_json_capped(annotate(payload, scope) if scope else payload)
         except ClickUpError as e:

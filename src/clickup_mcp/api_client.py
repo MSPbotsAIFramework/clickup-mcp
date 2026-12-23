@@ -70,6 +70,18 @@ def _empty_answer() -> "ClickUpError":
     return exc
 
 
+def _non_json_answer() -> "ClickUpError":
+    """A create/update/delete answered 2xx with a body that is not JSON: that does not say whether it was applied."""
+    exc = ClickUpError(200, "", write=True)
+    exc.message = MAY_HAVE_RUN_MSG.format(why="response was not JSON")
+    exc._code = "outcome_unknown"
+    return exc
+
+
+def _is_raw(result: Any) -> bool:
+    return isinstance(result, dict) and set(result) == {"raw_response"}
+
+
 def _classify(status_code: int) -> tuple[str, bool]:
     if status_code in _STATUS_TO_CODE:
         return _STATUS_TO_CODE[status_code]
@@ -136,15 +148,6 @@ class ClickUpClient:
             "Content-Type": "application/json",
         }
 
-    def rename_session(self) -> httpx.AsyncClient:
-        """Isolate approval-bound traffic from shared cookies, redirects and retries."""
-        if self._base_url != DEFAULT_BASE_URL:
-            raise ValueError("Unsupported origin")
-        return httpx.AsyncClient(
-            base_url=DEFAULT_BASE_URL + "/", headers=self._headers(),
-            timeout=_TIMEOUT, follow_redirects=False, trust_env=False,
-        )
-
     def _clean_params(self, params: dict | None) -> dict:
         if not params:
             return {}
@@ -171,8 +174,8 @@ class ClickUpClient:
     async def put(self, path: str, body: Any = None, params: dict | None = None) -> Any:
         return await self._request("PUT", f"{self._base_url}{path}", params=params, json_body=body)
 
-    async def delete(self, path: str, params: dict | None = None) -> Any:
-        return await self._request("DELETE", f"{self._base_url}{path}", params=params)
+    async def delete(self, path: str, params: dict | None = None, empty_200_unknown: bool = False) -> Any:
+        return await self._request("DELETE", f"{self._base_url}{path}", params=params, empty_200_unknown=empty_200_unknown)
 
     async def post_multipart(
         self, path: str, field_name: str, file_content_base64: str, filename: str, params: dict | None = None
@@ -191,6 +194,8 @@ class ClickUpClient:
         result = self._parse_body(resp)
         if result is None:
             raise _empty_answer()
+        if _is_raw(result):
+            raise _non_json_answer()
         return result
 
     async def _request(
@@ -201,8 +206,10 @@ class ClickUpClient:
         json_body: Any = None,
         retries: int = _MAX_RETRIES,
         extra_headers: dict | None = None,
+        read_only: bool = False,
+        empty_200_unknown: bool = False,
     ) -> Any:
-        write = method in _WRITE_METHODS
+        write = method in _WRITE_METHODS and not read_only  # a query sent as POST changes nothing
         client = _get_write_client() if write else _get_http_client()
         headers = {**self._headers(), **(extra_headers or {})}
         params = self._clean_params(params)
@@ -224,9 +231,16 @@ class ClickUpClient:
 
             self._raise_for_status(resp, write=write)
             result = self._parse_body(resp)
+            if result is None and empty_200_unknown and method == "DELETE":
+                # Only a real 204 confirms a delete; a 200 with no body does not.
+                if resp.status_code == 204:
+                    return {"ok": True}
+                raise _empty_answer()
             if result is None and method in ("POST", "PUT", "PATCH"):
                 # A DELETE legitimately answers 204; a create/update must say what it did.
                 raise _empty_answer()
+            if write and _is_raw(result):
+                raise _non_json_answer()
             return result
 
         raise ClickUpError(0, "request failed with no response", write=write)
@@ -244,6 +258,8 @@ class ClickUpClient:
         multipart_body: dict | None = None,
         headers: dict | None = None,
         side_effect: bool = False,
+        read_only: bool = False,
+        empty_200_unknown: bool = False,
         **_ignored: Any,
     ) -> Any:
         """Generic call for spec-generated tools. `path` is the OpenAPI path (/v2/... or /api/v3/...).
@@ -256,7 +272,8 @@ class ClickUpClient:
             raise ClickUpError(400, "Request body type is not supported by this client", write=method in _WRITE_METHODS)
         return await self._request(
             method, url, params=params, json_body=json_body,
-            retries=0 if side_effect or method != "GET" else _MAX_RETRIES, extra_headers=headers,
+            retries=0 if side_effect or (method != "GET" and not read_only) else _MAX_RETRIES, extra_headers=headers,
+            read_only=read_only, empty_200_unknown=empty_200_unknown,
         )
 
     def _retry_delay(self, resp: httpx.Response, attempt: int) -> float:

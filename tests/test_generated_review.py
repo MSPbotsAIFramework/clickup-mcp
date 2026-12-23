@@ -73,18 +73,23 @@ def test_free_text_custom_field_and_personal_reads_are_not_plain_reads():
     held = {
         "clickup_get_accessible_custom_fields", "clickup_get_team_available_fields", "clickup_gettimeentrieswithinadaterange",
         "clickup_v3_get_chat_messages", "clickup_v3_get_page_public", "clickup_v3_list_skills", "clickup_v3_get_oidc_userinfo",
-        "clickup_v3_get_ai_credit_usage_public", "clickup_v3_public_list_people_field_values", "clickup_get_webhooks",
+        "clickup_v3_get_ai_credit_usage_public", "clickup_get_webhooks",
     }
     by = {o["name"]: o for o in OPS}
     assert all(by[n]["cls"] == "restricted_read" for n in held)
     assert not held & {o["name"] for o in READS}
 
 
-def test_only_plain_reads_are_registered(rpc):
-    listed = {t["name"] for t in rpc("tools/list", headers=OPEN)["tools"]}
+def test_all_four_classes_are_registered_and_marked(rpc):
+    listed = {t["name"]: t for t in rpc("tools/list", headers=OPEN)["tools"]}
     generated = {o["name"] for o in OPS}
-    assert listed & generated == {o["name"] for o in READS}
-    assert len(READS) == 34
+    assert set(listed) & generated == generated
+    assert len(OPS) == 207
+    counts = {c: sum(o["cls"] == c for o in OPS) for c in ("read", "restricted_read", "write", "high_risk")}
+    assert counts == {"read": 44, "restricted_read": 45, "write": 71, "high_risk": 47}
+    assert all(listed[n]["_meta"]["requiresExplicitGrant"] is True for n in generated)
+    plain = {t["name"] for t in rpc("tools/list")["tools"]}
+    assert not plain & generated  # hidden without the header
 
 
 def test_the_header_lists_new_tools_and_marks_every_one_off_by_default(rpc):
@@ -112,7 +117,10 @@ def test_without_the_header_a_new_tool_looks_like_a_tool_that_does_not_exist(rpc
 def test_no_back_door_tool_runs_a_generated_operation_by_name(rpc):
     tools = {t["name"] for t in rpc("tools/list", headers=OPEN)["tools"]}
     assert not {n for n in tools if "execute" in n or "invoke" in n or "run_op" in n}
-    assert not {t for t in tools if t in {o["name"] for o in OPS if o["cls"] != "read"}}
+    # every generated operation is its own tool: the schema of one tool never takes an operation name or id to run
+    for t in rpc("tools/list", headers=OPEN)["tools"]:
+        if t["name"] in {o["name"] for o in OPS}:
+            assert not {"operation", "operation_id", "op", "tool_name"} & set(t["inputSchema"].get("properties", {}))
 
 
 def test_sdk_runtime_is_not_wired_into_the_default_server():

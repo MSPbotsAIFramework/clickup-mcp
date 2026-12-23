@@ -116,7 +116,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         if client is None:
             return NO_TOKEN
         try:
-            await client.delete(f"/folder/{folder_id}")
+            await client.delete(f"/folder/{folder_id}", empty_200_unknown=True)
             return dump_json_capped({"deleted": True, "folder_id": folder_id})
         except ClickUpError as e:
             return e.to_envelope()
