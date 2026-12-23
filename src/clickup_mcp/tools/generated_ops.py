@@ -5104,3 +5104,57 @@ OPS = [{'name': 'clickup_get_authorized_user',
            'desc': 'JSON object with fields: field_keys, include_empty_values, user_ids* (* = required)',
            'ct': 'application/json'},
   'oid': 'publicSearchPeopleFieldValues'}]
+
+
+# ---- Review of the generated reads (T-725): kept apart from the generated table above ----
+# Reads that return free-form text written by people (chat, doc pages, time-entry notes, AI skill prompts), custom
+# fields or people fields, billing-style usage, or personal profile data are restricted reads: never registered.
+RESTRICTED_READS = frozenset((
+    "clickup_get_accessible_custom_fields", "clickup_get_folder_available_fields",
+    "clickup_get_space_available_fields", "clickup_get_team_available_fields",
+    "clickup_gettimeentrieswithinadaterange", "clickup_getsingulartimeentry", "clickup_gettimeentryhistory",
+    "clickup_gettrackedtime", "clickup_getrunningtimeentry",
+    "clickup_v3_get_chat_messages", "clickup_v3_get_chat_message", "clickup_v3_get_chat_message_replies",
+    "clickup_v3_get_channel_scheduled_chat_messages", "clickup_v3_get_scheduled_chat_messages",
+    "clickup_v3_get_scheduled_chat_message",
+    "clickup_v3_get_doc_pages_public", "clickup_v3_get_page_public",
+    "clickup_v3_get_chat_channels", "clickup_v3_get_chat_channel",
+    "clickup_v3_search_docs_public", "clickup_v3_get_doc_public",
+    "clickup_v3_list_skills", "clickup_v3_get_oidc_userinfo",
+    "clickup_v3_get_ai_credit_usage_public", "clickup_v3_get_ai_credit_usage_rows_public",
+    "clickup_v3_public_list_people_fields", "clickup_v3_public_list_people_field_values",
+))
+for _op in OPS:
+    if _op["name"] in RESTRICTED_READS:
+        assert _op["cls"] == "read", _op["name"]
+        _op["cls"] = "restricted_read"
+    # list endpoints that page by cursor: the tool never returns more than 50 rows, so a larger page would skip rows
+    for _p in _op["params"]:
+        if _p["py"] == "limit" and _op["cls"] == "read":
+            _p["desc"] = "Rows per page, 1 to 50 (default set by ClickUp). To get the next page pass the cursor from the response."
+
+# Response keys that are never returned, at any depth: contact details, credentials, signed or personal links, custom
+# fields, cost and price figures. Also hides the value of a {"name": "<one of these>", "value": ...} pair.
+DROP_PATTERN = (
+    r"^(?!.*(cost_?cent(re|er)|exchange_?rate|currency_?rate|tax_?rates?)).*("
+    # contact details, credentials, signed or personal links
+    r"e_?mail|phone|mobile|login|user_?name|passw|token|secret|api_?key|credential|certificate|signature|bearer|authorization|"
+    r"(^|_)(pin|otp)($|_)|secure_?value|webhook|"
+    r"url|(^|_)uri($|_)|link|href|profilepicture|avatar|thumbnail|"
+    # money
+    r"cost|price|budget|margin|revenue|profit|(^|_)rates?($|_)|"
+    # custom fields
+    r"custom_?fields?|"
+    # free-form text written by people, commands, scripts, output and logs
+    r"description$|content$|text_?content|comment_?text|notes?$|body$|(^|_)bio$|topic$|"
+    r"command|(^|_)scripts?$|output|stdout|stderr|trace|(^|_)logs?$|audit_?logs?|request_?body|connection_?string|"
+    r"(^|_)text(_|$)|^text|(plain|rich|raw)_?text|html|markdown|(^|_)md($|_)|"
+    r"(^|_)messages?$|message_?(text|body|content|html|markdown)|comments?$|comment_?(text|html|markdown|body|content)|"
+    # secrets and request material
+    r"(^|_)keys?($|_)|[a-z]keys?$|pass_?code|jwt|cookie|headers?$|"
+    # money and pay
+    r"bill_?rate|(hourly|pay|charge)_?rates?|salary|wage|amount|billing"
+    r")"
+)
+UNTESTED = True
+PAGE_LIMIT = 50

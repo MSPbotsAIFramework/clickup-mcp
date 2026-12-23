@@ -52,7 +52,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
+    @mcp.tool()
     async def clickup_create_folder(
         space_id: Annotated[str, Field(description="The space ID where the folder will be created.")],
         name: Annotated[str, Field(description="Name for the new folder.")],
@@ -72,7 +72,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=True))
+    @mcp.tool(annotations=ToolAnnotations(idempotentHint=True))
     async def clickup_update_folder(
         folder_id: Annotated[str, Field(description="The folder ID to update.")],
         name: Annotated[str, Field(description="New name for the folder.")],
@@ -92,7 +92,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True))
+    @mcp.tool(annotations=ToolAnnotations(destructiveHint=True))
     async def clickup_delete_folder(
         folder_id: Annotated[str, Field(description="The folder ID to delete.")],
         confirm: Annotated[

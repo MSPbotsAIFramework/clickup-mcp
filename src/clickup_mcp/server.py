@@ -149,7 +149,7 @@ def create_mcp_server(settings: Settings, *, enable_generated=False, consume_gra
         return mcp
 
     # Import and register all tool domains
-    from .tools import checklist_names, attachments, metadata, comments, docs, folders, lists, people, rocks, spaces, tasks, workspaces
+    from .tools import attachments, metadata, comments, docs, folders, lists, people, rocks, spaces, tasks, workspaces
 
     workspaces.register(mcp, client_factory)
     metadata.register(mcp, client_factory, check_grant=check_grant)
@@ -162,11 +162,12 @@ def create_mcp_server(settings: Settings, *, enable_generated=False, consume_gra
     comments.register(mcp, client_factory)
     docs.register(mcp, client_factory)
     attachments.register(mcp, client_factory)
-    checklist_names.register(mcp)
 
     from .tools import generated as spec_tools
 
-    spec_tools.register(mcp, client_factory, check_grant=check_grant)
+    from .tools import generated_shape
+
+    spec_tools.register(mcp, generated_shape.with_default_limit(client_factory), check_grant=check_grant, guard=generated_shape.guard, shape=generated_shape.shape)
 
     if enable_generated:
         from .generated_runtime import register

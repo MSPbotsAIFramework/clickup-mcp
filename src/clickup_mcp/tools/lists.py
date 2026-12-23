@@ -31,7 +31,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
+    @mcp.tool()
     async def clickup_create_list_in_folder(
         folder_id: Annotated[str, Field(description="The folder ID where the list will be created.")],
         name: Annotated[str, Field(description="Name for the new list.")],
@@ -71,7 +71,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False))
+    @mcp.tool()
     async def clickup_create_folderless_list(
         space_id: Annotated[str, Field(description="The space ID where the list will be created.")],
         name: Annotated[str, Field(description="Name for the new list.")],
@@ -112,7 +112,7 @@ def register(mcp: FastMCP, client_factory: Callable[[], ClickUpClient | None]) -
         except ClickUpError as e:
             return e.to_envelope()
 
-    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, idempotentHint=True))
+    @mcp.tool(annotations=ToolAnnotations(idempotentHint=True))
     async def clickup_update_list(
         list_id: Annotated[str, Field(description="The list ID to update.")],
         name: Annotated[str | None, Field(description="New name for the list.")] = None,

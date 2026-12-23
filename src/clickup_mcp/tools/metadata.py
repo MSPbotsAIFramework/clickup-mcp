@@ -9,20 +9,21 @@ from ..api_client import ClickUpError
 from ._common import NO_TOKEN
 from . import explicit
 
-PAIRS = [
-    (scope, resource)
-    for scope in ("team", "space", "folder", "list")
-    for resource in ("field", "view")
-] + [("space", "tag")]
+# Field lists return custom-field names, so they are restricted reads and not registered here.
+PAIRS = [(scope, "view") for scope in ("team", "space", "folder", "list")] + [("space", "tag")]
+UNTESTED_NOTE = "\n\n[not yet tested with a live account]"
 
 
 def register(mcp, client_factory, *, check_grant=None):
+    if check_grant is None:
+        return  # shipped switched off: without the grant gate none of these is registered
+
     def add(scope, resource):
         name = f"clickup_list_{scope}_{resource}s"
 
         @mcp.tool(
             name=name,
-            description=f"List {scope} {resource} labels by decimal {scope} ID. Excludes values and settings.",
+            description=f"List {scope} {resource} labels by decimal {scope} ID. Excludes values and settings.{UNTESTED_NOTE}",
             annotations=ToolAnnotations(
                 readOnlyHint=True, destructiveHint=False, idempotentHint=True
             ),
@@ -121,7 +122,7 @@ def _register_count(mcp, client_factory, check_grant, suffix, scope, resource, k
 
     mcp.tool(
         name=name,
-        description=f"Count {suffix.replace('_', ' ')} by {scope} ID on the {'specified zero-based' if paged else 'default'} page only. Not a total.",
+        description=f"Count {suffix.replace('_', ' ')} by {scope} ID on the {'specified zero-based' if paged else 'default'} page only. Not a total.{UNTESTED_NOTE}",
         annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True),
         meta={
             "requiresExplicitGrant": True,

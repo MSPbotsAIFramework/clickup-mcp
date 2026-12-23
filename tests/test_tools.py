@@ -15,8 +15,6 @@ from clickup_mcp.server import create_mcp_server
 
 # Every tool this server registers, with its required (non-default) params.
 EXPECTED_REQUIRED: dict[str, set[str]] = {
-    "clickup_rename_checklist": {"team_id", "task_id", "checklist_id", "expected_name", "new_name"},
-    "clickup_rename_checklist_item": {"team_id", "task_id", "checklist_id", "item_id", "expected_name", "new_name"},
     "clickup_count_view_comments": {"id"},
     "clickup_count_list_comments": {"id"},
     "clickup_count_comment_replies": {"id"},
@@ -29,14 +27,10 @@ EXPECTED_REQUIRED: dict[str, set[str]] = {
     "clickup_count_team_custom_items": {"id"},
     "clickup_count_view_tasks": {"id"},
     "clickup_list_list_views": {"id"},
-    "clickup_list_list_fields": {"id"},
     "clickup_list_folder_views": {"id"},
-    "clickup_list_folder_fields": {"id"},
     "clickup_list_space_tags": {"id"},
     "clickup_list_space_views": {"id"},
-    "clickup_list_space_fields": {"id"},
     "clickup_list_team_views": {"id"},
-    "clickup_list_team_fields": {"id"},
     "clickup_get_task": {"task_id"},
     "clickup_search_tasks": set(),
     "clickup_create_task": {"list_id", "name"},
@@ -80,14 +74,10 @@ READ_ONLY_TOOLS = {
     "clickup_count_team_custom_items",
     "clickup_count_view_tasks",
     "clickup_list_list_views",
-    "clickup_list_list_fields",
     "clickup_list_folder_views",
-    "clickup_list_folder_fields",
     "clickup_list_space_tags",
     "clickup_list_space_views",
-    "clickup_list_space_fields",
     "clickup_list_team_views",
-    "clickup_list_team_fields",
     "clickup_get_task",
     "clickup_search_tasks",
     "clickup_get_task_comments",
@@ -105,7 +95,8 @@ READ_ONLY_TOOLS = {
     "clickup_list_spaces",
 }
 
-DESTRUCTIVE_TOOLS = {"clickup_rename_checklist","clickup_rename_checklist_item", "clickup_delete_task", "clickup_delete_folder"}
+
+DESTRUCTIVE_TOOLS = {"clickup_delete_task", "clickup_delete_folder"}
 
 IDEMPOTENT_TOOLS = {
     "clickup_update_task",
@@ -123,10 +114,14 @@ async def test_tools_list_snapshot():
     from clickup_mcp.tools.generated_ops import OPS
 
     generated = {o["name"] for o in OPS}
-    assert names - generated == set(EXPECTED_REQUIRED), f"unexpected tool set: {names - generated}"
-    # generated tools are default-off: none appear without a grant gate
-    assert not (names & generated)
-    assert len(tools) == 50
+    metadata = {n for n in EXPECTED_REQUIRED if n.startswith("clickup_count_") or n.endswith(("_views", "_tags"))}
+    assert len(metadata) == 16
+    assert names - generated == set(EXPECTED_REQUIRED) - metadata, f"unexpected tool set: {names - generated}"
+    # generated and metadata tools are default-off: none is registered without a grant gate
+    assert not (names & generated) and not (names & metadata)
+    assert len(tools) == 28
+    gated = {t.name for t in await create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda n: True).list_tools()}
+    assert metadata <= gated
 
 
 @pytest.mark.asyncio
@@ -142,7 +137,7 @@ async def test_generated_tools_appear_when_grant_allows_all():
 
 @pytest.mark.asyncio
 async def test_every_tool_required_params_and_description_bounds():
-    mcp = create_mcp_server(Settings(mcp_transport="http"))
+    mcp = create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda n: True)
     tools = await mcp.list_tools()
     by_name = {t.name: t for t in tools}
 
@@ -170,7 +165,7 @@ async def test_every_tool_required_params_and_description_bounds():
 
 @pytest.mark.asyncio
 async def test_read_only_tools_are_annotated():
-    mcp = create_mcp_server(Settings(mcp_transport="http"))
+    mcp = create_mcp_server(Settings(mcp_transport="http"), check_grant=lambda n: True)
     tools = await mcp.list_tools()
     by_name = {t.name: t for t in tools}
     for name in READ_ONLY_TOOLS:

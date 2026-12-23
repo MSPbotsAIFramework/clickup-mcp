@@ -21,7 +21,11 @@ async def test_metadata(scope, resource):
             blocks, _ = await app.call_tool(name, {"id": id})
             return json.loads(blocks[0].text)
 
-        if not checker or not checker(name):
+        if not checker:  # no grant gate: nothing is registered
+            with pytest.raises(ToolError, match="Unknown tool"):
+                await run("1")
+            continue
+        if not checker(name):
             assert (await run("1"))["error"]["code"] == "unauthorized"
             client.get.assert_not_called()
             continue
@@ -49,6 +53,10 @@ async def test_counts(suffix, scope, resource, key, op):
             blocks, _ = await app.call_tool(name, args)
             return json.loads(blocks[0].text)
 
+        if grant is None:
+            with pytest.raises(ToolError, match="Unknown tool"):
+                await run(id="2")
+            continue
         if grant is not True:
             assert (await run(id="2"))["error"]["code"] == "unauthorized"
             client.get.assert_not_called()
